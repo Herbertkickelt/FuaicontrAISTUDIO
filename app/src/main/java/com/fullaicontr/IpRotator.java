@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Automatischer IP-Wechsel bei aufgebrauchten Anfragen pro IP (keyless/IP-limitierte Provider:
- * anonymes HF-Space mit ZeroGPU-Kontingent, Pollinations-Rate-Limit, allgemeine 429s).
+ * Proxy-Rotation für benutzerdefinierte, tatsächlich IP-limitierte Endpunkte.
+ * Bekannte Anbieterlimits sind überwiegend modell-/kontoabhängig und werden nicht per IP-Wechsel erneuert.
  *
  * Pfade (zyklische Rotation, immer ein ANDERER als der aktuelle):
  *   "direct"                 – keine Proxy ( Mobilfunk/WLAN-IP)
@@ -106,9 +106,8 @@ public final class IpRotator {
     }
 
     /**
-     * Erkennt "Anfragen pro IP aufgebraucht": ZeroGPU-Kontingent (auch deutsche Meldung),
-     * allgemeine Quota-/Limit-Meldungen und HTTP 429 / Rate-Limit. Auch Limit-TEXT im
-     * Antwort-Body (Pollinations: "Free limit reached: 1 reply every 45 seconds").
+     * Erkennt Quota-/Limit-Meldungen und HTTP 429. Die Erkennung allein löst keinen IP-Wechsel aus;
+     * die Provider-Policy entscheidet separat, ob IP-Rotation sinnvoll ist.
      */
     public static boolean isQuotaSignal(String text) {
         if (text == null) return false;
@@ -126,7 +125,7 @@ public final class IpRotator {
                 || t.contains("please wait");
     }
 
-    /** Wartezeit aus Limit-Text lesen ("Please wait 41 seconds", "every 45 seconds") – 0 wenn keine.
+    /** Wartezeit aus Provider-Text oder HTTP Retry-After lesen – 0 wenn keine.
      *  Konkreter "wait"-Hinweis dominiert über die Policy-Rate ("every N seconds").
      *  Zahl-Sicherheit: >10 Ziffern werden vorab abgelehnt, Parse-Fehler → Cap 300 – KEIN
      *  NumberFormatException mehr (das war ein App-Crash im Agent-Thread). */
@@ -139,6 +138,9 @@ public final class IpRotator {
         m = java.util.regex.Pattern.compile(
                 "wait(?:ing)?\\s+(\\d+)\\s*(?:s\\b|sec|seconds?)", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(text);
         if (m.find()) out = parseSeconds(m.group(1));   // konkretes "wait" gewinnt
+        m = java.util.regex.Pattern.compile(
+                "retry-after\\s*[:=]\\s*(\\d{1,10})", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(text);
+        if (m.find()) out = parseSeconds(m.group(1));   // HTTP-Header gewinnt über Body-Text
         return Math.min(out, 300);   // sinnvolles Cap
     }
 

@@ -16,7 +16,7 @@ public class ProviderTesterTest {
         assertEquals(ProviderTester.OK, ProviderTester.classify(false, "Hallo!"));
         assertEquals(ProviderTester.NO_KEY, ProviderTester.classify(true, "Kein API-Key für Z.ai – Ausweichen ist deaktiviert"));
         assertTrue(ProviderTester.LIMIT.equals(ProviderTester.classify(true,
-                "Fehler (HF Space): anonymes HF-GPU-Kontingent erreicht (180 s/Tag pro IP)"))
+                "Fehler (HF Space): ZeroGPU-Kontingent erreicht (2 min/Tag unangemeldet; 5 min/Tag Free-Account)"))
                 || ProviderTester.LIMIT.equals(ProviderTester.classify(true, "Fehler: HTTP 429 rate limit")));
         assertEquals(ProviderTester.ERROR, ProviderTester.classify(true, "Fehler 401: token expired or incorrect"));
         assertEquals(ProviderTester.ERROR, ProviderTester.classify(true, null));
@@ -43,7 +43,7 @@ public class ProviderTesterTest {
     @Test public void resultsRoundTripAndOkMap() throws Exception {
         List<ProviderTester.TestEntry> results = Arrays.asList(
                 new ProviderTester.TestEntry("Z.ai", ProviderTester.ERROR, "Fehler 401: token expired or incorrect", 812, "glm-4.5-flash", 1L),
-                new ProviderTester.TestEntry("Pollinations", ProviderTester.OK, "Antwort: hi", 950, "openai-fast", 2L),
+                new ProviderTester.TestEntry("Pollinations", ProviderTester.OK, "Antwort: hi", 950, "openai/gpt-oss-20b", 2L),
                 new ProviderTester.TestEntry("HF-Space", ProviderTester.LIMIT, "Kontingent", 1200, "gemma", 3L),
                 new ProviderTester.TestEntry("Groq", ProviderTester.NO_KEY, "Kein API-Key für Groq", 0, "llama", 4L));
         String json = ProviderTester.buildResultsJson(results);

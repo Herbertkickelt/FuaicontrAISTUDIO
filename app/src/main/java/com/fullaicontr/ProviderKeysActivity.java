@@ -52,6 +52,41 @@ public class ProviderKeysActivity extends AppCompatActivity {
         localDiscovery.setOnClickListener(v -> discoverLocalModels());
         rows.addView(localDiscovery);
 
+        Button startLocalModel = new Button(this);
+        startLocalModel.setText("▶ GGUF-Modell starten (llama.cpp / Termux)");
+        startLocalModel.setContentDescription("Lokales GGUF-Modell auf diesem Gerät starten");
+        startLocalModel.setOnClickListener(v -> showLlamaStartDialog());
+        rows.addView(startLocalModel);
+
+        Button installLocalRuntime = new Button(this);
+        installLocalRuntime.setText("⚙ llama.cpp Runtime in Termux einrichten");
+        installLocalRuntime.setOnClickListener(v -> {
+            new AlertDialog.Builder(this)
+                    .setTitle("llama.cpp Runtime bauen")
+                    .setMessage("Termux installiert bei Bedarf Git, CMake, Ninja und Clang und baut llama-server. "
+                            + "Das kann je nach Gerät und Speicherplatz länger dauern. "
+                            + "Build-Log: ~/.fullaicontr_llama_build.log.")
+                    .setNegativeButton("Abbrechen", null)
+                    .setPositiveButton("Build starten", (d, w) -> {
+                        try {
+                            TermuxLlamaBridge.installRuntime(this);
+                            Toast.makeText(this, "Build-Auftrag an Termux gesendet", Toast.LENGTH_LONG).show();
+                        } catch (Exception e) {
+                            new AlertDialog.Builder(this).setTitle("Termux nicht erreichbar")
+                                    .setMessage(e.getMessage() == null ? e.toString() : e.getMessage())
+                                    .setPositiveButton("OK", null).show();
+                        }
+                    }).show();
+        });
+        rows.addView(installLocalRuntime);
+
+        Button stopLocalModel = new Button(this);
+        stopLocalModel.setText("⏹ Lokales llama.cpp-Modell stoppen");
+        stopLocalModel.setOnClickListener(v -> showLlamaStopDialog());
+        rows.addView(stopLocalModel);
+
+        rows.addView(note("Lokaler Start benötigt Termux + llama.cpp/llama-server. Die App steuert den Prozess über Termux RUN_COMMAND; das Modell bleibt lokal auf dem Gerät."));
+
         Button computerDiscovery = new Button(this);
         computerDiscovery.setText("🔒 PC-/LAN-Modellserver verbinden (HTTPS)");
         computerDiscovery.setContentDescription("HTTPS-Modellserver auf einem anderen Gerät verbinden");
@@ -74,10 +109,19 @@ public class ProviderKeysActivity extends AppCompatActivity {
             name.setTextSize(14);
             name.setTypeface(null, android.graphics.Typeface.BOLD);
             row.addView(name);
-            if (info != null && info.freeInfo != null && !info.freeInfo.isEmpty()) {
+            ProviderQuotaCatalog.Policy quota = ProviderQuotaCatalog.get(prov);
+            String quotaText = quota != null ? quota.summary
+                    : (info == null ? "" : info.freeInfo);
+            if (quotaText != null && !quotaText.isEmpty()) {
                 TextView fi = new TextView(this);
-                fi.setText("  ↳ " + info.freeInfo);
+                fi.setText("  ↳ " + quotaText
+                        + (quota != null ? "\\nStand: " + ProviderQuotaCatalog.VERIFIED_AT
+                        + "\\nQuelle: " + quota.sourceUrl : ""));
                 fi.setTextSize(11);
+                if (quota != null) {
+                    fi.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);
+                    fi.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+                }
                 row.addView(fi);
             }
 
@@ -122,7 +166,17 @@ public class ProviderKeysActivity extends AppCompatActivity {
         Toast.makeText(this, "Lokale Laufzeiten werden geprüft …", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             java.util.List<LocalModelDiscovery.Result> runtimes =
-                    LocalModelDiscovery.discoverLocal();
+                    new java.util.ArrayList<>(LocalModelDiscovery.discoverLocal());
+            String configuredLlama = prefs.getProviderUrl("llama.cpp");
+            if (configuredLlama != null && !configuredLlama.trim().isEmpty()) {
+                try {
+                    String customBase = configuredLlama.trim().replaceFirst("/v1/?$", "");
+                    if (!customBase.equals(LocalModelDiscovery.LLAMA_CPP_URL)) {
+                        runtimes.add(LocalModelDiscovery.discoverEndpoint("llama.cpp",
+                                LocalModelDiscovery.validateBaseUrl(customBase)));
+                    }
+                } catch (Exception ignored) { }
+            }
             java.util.List<String> choices = new java.util.ArrayList<>();
             java.util.List<LocalModelDiscovery.Result> choiceRuntime =
                     new java.util.ArrayList<>();
@@ -163,6 +217,10 @@ public class ProviderKeysActivity extends AppCompatActivity {
                                 prefs.setProviderUrl("LM Studio",
                                         LocalModelDiscovery.openAiBase("LM Studio", runtime.baseUrl));
                                 if (!model.isEmpty()) prefs.setProviderModel("LM Studio", model);
+                            } else if (runtime.runtime.equals("llama.cpp")) {
+                                prefs.setProviderUrl("llama.cpp",
+                                        LocalModelDiscovery.openAiBase("llama.cpp", runtime.baseUrl));
+                                if (!model.isEmpty()) prefs.setProviderModel("llama.cpp", model);
                             } else {
                                 prefs.setProviderUrl("LocalLLM", runtime.baseUrl);
                             }
@@ -172,6 +230,128 @@ public class ProviderKeysActivity extends AppCompatActivity {
                         }).setNegativeButton("Abbrechen", null).show();
             });
         }, "local-model-discovery").start();
+    }
+
+    private void showLlamaStartDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (12 * getResources().getDisplayMetrics().density);
+        form.setPadding(pad, 0, pad, 0);
+
+        android.app.ActivityManager.MemoryInfo memory = new android.app.ActivityManager.MemoryInfo();
+        ((android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(memory);
+        String ramHint = String.format(java.util.Locale.GERMAN, "%.1f GB RAM aktuell verfügbar. ",
+                memory.availMem / (1024.0 * 1024.0 * 1024.0));
+        TextView hint = note(ramHint + "Pfad zur GGUF-Datei und zur ausführbaren llama-server-Datei in Termux. "
+                + "Standard: llama.cpp aus dem Quellcode in ~/llama.cpp/build-fullaicontr/bin gebaut. "
+                + "Für Dateien im Download-Ordner vorher in Termux termux-setup-storage ausführen. "
+                + "Mit kleinem Kontext (2048) starten; Modellgröße muss in den freien RAM passen.");
+        form.addView(hint);
+
+        EditText serverPath = new EditText(this);
+        serverPath.setSingleLine(true);
+        serverPath.setText("/data/data/com.termux/files/home/llama.cpp/build-fullaicontr/bin/llama-server");
+        serverPath.setHint("Absoluter Pfad zu llama-server");
+        form.addView(serverPath);
+
+        EditText modelPath = new EditText(this);
+        modelPath.setSingleLine(true);
+        modelPath.setText("/storage/emulated/0/Download/model.gguf");
+        modelPath.setHint("/storage/emulated/0/Download/model.gguf");
+        form.addView(modelPath);
+
+        EditText portInput = new EditText(this);
+        portInput.setSingleLine(true);
+        portInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        portInput.setText("8080");
+        portInput.setHint("Port");
+        form.addView(portInput);
+
+        EditText contextInput = new EditText(this);
+        contextInput.setSingleLine(true);
+        contextInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        contextInput.setText("2048");
+        contextInput.setHint("Kontextgröße (Tokens)");
+        form.addView(contextInput);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Lokales GGUF-Modell starten")
+                .setMessage("Termux muss installiert sein. Zusätzlich: Android-Einstellungen → Apps → FullAiContr "
+                        + "→ Berechtigungen → Zusätzliche Berechtigungen → „Run commands in Termux environment“ erlauben. "
+                        + "In Termux ~/.termux/termux.properties muss allow-external-apps=true gesetzt und Termux neu gestartet werden. "
+                        + "Der Server bindet ausschließlich an 127.0.0.1.")
+                .setView(form)
+                .setNegativeButton("Abbrechen", null)
+                .setPositiveButton("Modell starten", (dialog, which) -> {
+                    final int port, contextTokens;
+                    try {
+                        port = Integer.parseInt(portInput.getText().toString().trim());
+                        contextTokens = Integer.parseInt(contextInput.getText().toString().trim());
+                        TermuxLlamaBridge.start(this, serverPath.getText().toString().trim(),
+                                modelPath.getText().toString().trim(), port, contextTokens);
+                    } catch (Exception e) {
+                        new AlertDialog.Builder(this).setTitle("Start nicht möglich")
+                                .setMessage(e.getMessage() == null ? e.toString() : e.getMessage())
+                                .setPositiveButton("OK", null).show();
+                        return;
+                    }
+                    Toast.makeText(this, "Startauftrag an Termux gesendet. Modell wird geladen …",
+                            Toast.LENGTH_LONG).show();
+                    waitForLlamaServer(port, modelPath.getText().toString().trim());
+                }).show();
+    }
+
+    private void showLlamaStopDialog() {
+        EditText portInput = new EditText(this);
+        portInput.setSingleLine(true);
+        portInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        portInput.setText("8080");
+        new AlertDialog.Builder(this).setTitle("llama.cpp stoppen")
+                .setMessage("Port des von FullAiContr gestarteten Servers")
+                .setView(portInput)
+                .setNegativeButton("Abbrechen", null)
+                .setPositiveButton("Stoppen", (d, w) -> {
+                    try {
+                        int port = Integer.parseInt(portInput.getText().toString().trim());
+                        TermuxLlamaBridge.stop(this, port);
+                        Toast.makeText(this, "Stop-Signal an Termux gesendet", Toast.LENGTH_SHORT).show();
+                    } catch (Exception e) {
+                        Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                }).show();
+    }
+
+    private void waitForLlamaServer(int port, String modelPath) {
+        new Thread(() -> {
+            String base = "http://127.0.0.1:" + port;
+            LocalModelDiscovery.Result found = null;
+            for (int attempt = 0; attempt < 180; attempt++) {
+                found = LocalModelDiscovery.discoverEndpoint("llama.cpp", base);
+                if (found.reachable && !found.models.isEmpty()) break;
+                try { Thread.sleep(1000); } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+            final LocalModelDiscovery.Result result = found;
+            runOnUiThread(() -> {
+                if (result != null && result.reachable && !result.models.isEmpty()) {
+                    String providerBase = LocalModelDiscovery.openAiBase("llama.cpp", base);
+                    String model = result.models.get(0);
+                    prefs.setProviderUrl("llama.cpp", providerBase);
+                    prefs.setProviderModel("llama.cpp", model);
+                    Toast.makeText(this, "Lokales Modell bereit: " + model
+                            + " · jetzt im Modellmenü „GGUF lokal“ auswählen",
+                            Toast.LENGTH_LONG).show();
+                } else {
+                    new AlertDialog.Builder(this).setTitle("Modell lädt noch oder Start fehlgeschlagen")
+                            .setMessage("Der Server antwortet noch nicht. Prüfe in Termux das Log: "
+                                    + "~/.fullaicontr_llama_" + port + ".log"
+                                    + "\\nPrüfe auch llama-server-Pfad, GGUF-Pfad und freien RAM.")
+                            .setPositiveButton("OK", null).show();
+                }
+            });
+        }, "llama-server-ready-check").start();
     }
 
     private void connectComputerModelServer() {

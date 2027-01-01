@@ -36,11 +36,15 @@ public class ApiClient {
     public static void setProxy(Proxy proxy) { currentProxy = proxy; rebuildClient(); }
     public static void disableProxy() { currentProxy = null; rebuildClient(); }
 
-    /** Läuft der lokale llama.cpp-Server? (für Route-Skip im Runner) */
+    /** Legacy-Prüfung: ausschließlich der llama.cpp-Standardport, keine fremden Local-Runtimes. */
     public static boolean isLocalLlmUp() {
-        return isPortOpen("127.0.0.1", 8080, 400)
-                || isPortOpen("127.0.0.1", 11434, 400)
-                || isPortOpen("127.0.0.1", 1234, 400);
+        return isPortOpen("127.0.0.1", 8080, 400);
+    }
+
+    /** Erkennt alle lokalen Provider, damit der Agent nicht versehentlich andere Ports verwechselt. */
+    public static boolean isLocalRuntimeProvider(String provider) {
+        return "LocalLLM".equals(provider) || "Ollama".equals(provider)
+                || "LM Studio".equals(provider) || "llama.cpp".equals(provider);
     }
 
     public static boolean isLocalRuntimeUp(String provider, Prefs prefs) {
@@ -63,10 +67,9 @@ public class ApiClient {
         }
     }
 
-    // ===================== Automatischer IP-Wechsel (IpRotator) =====================
-    // Sinnvoll bei keyless/IP-limitierten Providern: anonymes HF-Space (ZeroGPU-Kontingent pro IP),
-    // Pollinations-Rate-Limit (429), allgemeine Quota-Meldungen. Key-Provider haben Account-Limits
-    // – dort bringt ein IP-Wechsel nichts und wird deshalb nicht ausgelöst.
+    // ===================== IP-Wechsel (IpRotator) =====================
+    // Nur für benutzerdefinierte Endpunkte, deren Betreiber Limits tatsächlich an die IP bindet.
+    // Bekannte Anbieterlimits sind konto-/modellbezogen; ein IP-Wechsel erneuert sie nicht.
 
     /** Aktueller Pfad in IpRotator-Notation ("direct" | "http@host:port" | "socks5@host:port"). */
     static String currentProxyPath() {
@@ -197,100 +200,99 @@ public class ApiClient {
                 "", "", "Lokale Ollama-Runtime auf dem Geraet oder via LAN-Client, gratis");
         reg("LM Studio", "http://127.0.0.1:1234/v1/chat/completions", "", "openai", false,
                 "", "", "Lokale LM-Studio-Runtime, OpenAI-kompatibel, gratis");
-        reg("Pollinations", "https://text.pollinations.ai/openai/chat/completions", "openai-fast", "openai", false,
-                "", "", "Gratis OHNE Key: 1 Antwort / 45 s (Nemotron 3.5 Lightning)");
+        reg("llama.cpp", "http://127.0.0.1:8080/v1/chat/completions", "local-model", "openai", false,
+                "", "", "Lokaler GGUF-Server via Termux; Tool-Calling abhängig von Modell/Chat-Template");
+        reg("Pollinations", "https://gen.pollinations.ai/v1/chat/completions", "openai/gpt-oss-20b", "openai", true,
+                "Pollinations API-Key", "https://enter.pollinations.ai/",
+                "Gratis-Modelle: 20 RPM / 2.000 pro rollierende 24 h; positiver berechtigter Saldo erforderlich");
 
-        // ---------- HF Space (Gradio-Protokoll, ANONYM): Gemma 4 31B unzensiert auf ZeroGPU ----------
-        // Live geprueft 2026-12-28: komplett ohne Key/Registrierung, 26 s pro Antwort, System-Prompt frei.
-        // Anonymes GPU-Kontingent: 180 s/Tag pro IP (~6-8 Antworten), danach 24 h Pause. Optionaler HF-Token
-        // (gratis) erhoeht das Kontingent und wird als Bearer geschickt - der Provider bleibt keyless.
+        // ---------- HF Space (Gradio, anonym): ZeroGPU-Kontingent laut aktueller HF-Doku ----------
+        // 2 min/Tag unangemeldet, 5 min/Tag Free-Account; Kontingent pro Account, Reset 24 h nach erster Nutzung.
         reg("Gemma 4 Unzensiert (HF Space)", "https://mxderncultxre-gemma4-31b-uncensored-assistant.hf.space", "gemma-4-31b-uncensored", "gradio", false,
-                "HF-Token (optional, mehr GPU-Kontingent)", "https://huggingface.co/settings/tokens",
-                "Gratis & ANONYM (ohne Key): Gemma 4 31B unzensiert, ~180 s GPU/Tag/IP = ca. 6-8 Antworten");
+                "HF-Token (optional)", "https://huggingface.co/settings/tokens",
+                "ZeroGPU: 2 min/Tag unangemeldet, 5 min/Tag Free-Account; Reset 24 h nach erster GPU-Nutzung");
 
-        // ---------- OpenAI-kompatibel, dauerhaft kostenlos ----------
-        reg("OpenRouter", "https://openrouter.ai/api/v1/chat/completions", "meta-llama/llama-3.3-70b-instruct:free",
-                "https://openrouter.ai/keys", "Gratis-Modelle (:free), sonst Pay-as-you-go");
-        reg("Groq", "https://api.groq.com/openai/v1/chat/completions", "llama-3.3-70b-versatile",
-                "https://console.groq.com/keys", "Gratis-Tier (ca. 30 Anfragen/min)");
-        reg("GitHub Models", "https://models.github.ai/inference/chat/completions", "openai/gpt-4o-mini",
-                "https://github.com/settings/tokens", "Gratis mit GitHub-Token (rate-limitiert)");
+        // ---------- OpenAI-kompatibel: Free-, Trial- und kontingentabhängige Anbieter ----------
+        reg("OpenRouter", "https://openrouter.ai/api/v1/chat/completions", "google/gemma-4-31b-it:free",
+                "https://openrouter.ai/keys", "Free-Varianten: 20 RPM / 50 RPD; 1.000 RPD nach mindestens 10 USD gekauften Credits");
+        reg("Groq", "https://api.groq.com/openai/v1/chat/completions", "openai/gpt-oss-120b",
+                "https://console.groq.com/keys", "Free-Tier modell-/organisationsabhängig; GPT-OSS 120B: 10 RPM / 100 RPD");
         reg("NVIDIA NIM", "https://integrate.api.nvidia.com/v1/chat/completions", "nvidia/nemotron-3.5-lightning-30b-a3b",
-                "https://build.nvidia.com", "Gratis (40 Anfragen/min), Nemotron/GLM/Qwen");
+                "https://build.nvidia.com", "Developer-Free-Zugang; Quoten modell- und kontobezogen, keine pauschale RPM-Garantie");
         reg("HuggingFace", "https://router.huggingface.co/v1/chat/completions", "openai/gpt-oss-20b",
-                "https://huggingface.co/settings/tokens", "Gratis (rate-limitiert)");
+                "https://huggingface.co/settings/tokens", "Inference API: keine pauschal enthaltenen Free-Credits; ZeroGPU-Spaces separat");
         reg("SambaNova", "https://api.sambanova.ai/v1/chat/completions", "gpt-oss-120b",
-                "https://cloud.sambanova.ai/apis", "Gratis-Tier (GLM-5.3, gpt-oss, Gemma 4)");
-                reg("Z.ai", "https://api.z.ai/api/paas/v4/chat/completions", "glm-4.5-flash",
-                "https://z.ai/manage-apikey/apikey-list", "GLM-4.5-Flash ist gratis");
+                "https://cloud.sambanova.ai/apis", "API-Zugang mit Zahlungsmethode und Credits; kein allgemeines Gratis-Tier");
+        reg("Z.ai", "https://api.z.ai/api/paas/v4/chat/completions", "glm-4.7-flash",
+                "https://z.ai/manage-apikey/apikey-list", "GLM-4.7-Flash: kostenloser Tokenpreis; Kontingent kontoabhängig");
         reg("Z.ai Coding", "https://api.z.ai/api/coding/paas/v4/chat/completions", "glm-4.6",
                 "https://z.ai/manage-apikey/apikey-list", "GLM Coding Plan Key (coding/paas/v4 Endpoint)");
         reg("DashScope", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions", "qwen-plus",
-                "https://dashscope.console.aliyun.com/apiKey", "Alibaba Qwen: 1 Mio. Gratis-Token");
+                "https://dashscope.console.aliyun.com/apiKey", "Alibaba Qwen: Free-Quota regional/zeitlich beschränkt; Österreich nicht zugesichert");
         reg("ModelScope", "https://api-inference.modelscope.cn/v1/chat/completions", "Qwen/Qwen3-235B-A22B",
-                "https://modelscope.cn/my/myaccesstoken", "2000 Gratis-Anfragen/Tag");
+                "https://modelscope.cn/my/myaccesstoken", "Kontingente modell-/kontoabhängig; keine pauschalen 2.000 Anfragen/Tag");
         reg("SiliconFlow", "https://api.siliconflow.cn/v1/chat/completions", "Qwen/Qwen2.5-7B-Instruct",
-                "https://cloud.siliconflow.cn/account/ak", "Gratis-Kleinmodelle + 14 CNY Startguthaben");
+                "https://cloud.siliconflow.cn/account/ak", "Free-Modelle je nach Modell/Konto; zusätzlich 14 CNY Startguthaben laut Tarif");
         reg("Chutes", "https://llm.chutes.ai/v1/chat/completions", "deepseek-ai/DeepSeek-V4.1-Flash",
-                "https://llm.chutes.ai", "Gratis-Tagesbudget (DeepSeek/GLM/Qwen/Kimi)");
+                "https://llm.chutes.ai", "Credits-/Tarifstatus vor Nutzung prüfen; kein garantiertes Gratis-Tagesbudget");
         reg("Glama", "https://glama.ai/api/gateway/openai/v1/chat/completions", "openrouter/free",
-                "https://glama.ai/settings", "Gratis-Modelle ($0): openrouter/free + ling-3.1-flash");
+                "https://glama.ai/settings", "API-Zugang/Tarif prüfen; $0-Modellpreis bedeutet nicht automatisch kostenlosen Gateway-Zugang");
         reg("Synthetic", "https://api.synthetic.new/v1/chat/completions", "hf:openai/gpt-oss-120b",
-                "https://synthetic.new", "Gratis-Startguthaben");
+                "https://synthetic.new", "Startguthaben nicht verlässlich bestätigt; Tarif im Konto prüfen");
         reg("Inference.net", "https://api.inference.net/v1/chat/completions", "glm-5.3-flash",
-                "https://inference.net", "Gratis-Tier (GLM/DeepSeek/Gemini)");
+                "https://inference.net", "Aufladung/Inference-Pass erforderlich; kein dauerhaft kostenloses API-Kontingent");
         reg("Venice AI", "https://api.venice.ai/api/v1/chat/completions", "venice-uncensored-1-2",
-                "https://venice.ai/settings/api", "Gratis-Tier (Diem), unzensierte Modelle");
+                "https://venice.ai/settings/api", "Free-Webprompts sind kein zugesichertes API-Kontingent; API-Credits/Tarif prüfen");
         reg("Featherless", "https://api.featherless.ai/v1/chat/completions", "OpenUncensored/Muse-Glimmer-1.5-30B-Uncensored",
-                "https://featherless.ai/dashboard/api-keys", "7 Tage gratis, unzensierte Finetunes");
+                "https://featherless.ai/dashboard/api-keys", "Kein allgemeines kostenloses API-Fenster bestätigt; aktueller Tarif prüfen");
         reg("ElectronHub", "https://api.electronhub.ai/v1/chat/completions", "llama-3.1-8b-lexi-uncensored-v2",
-                "https://electronhub.ai", "Gratis-Tier (Discord-Login), unzensierte Modelle");
+                "https://electronhub.ai", "Free-Plan: 5 RPM; Wochen-Credits und Ad-Rewards können bis zu 200 Modellaufrufe/Tag ermöglichen");
         reg("NagaAI", "https://api.naga.ac/v1/chat/completions", "thedrummer/cydonia-24b-v4.1",
-                "https://naga.ac", "Gratis-Tier (Discord-Login), unzensierte Modelle");
+                "https://naga.ac", "Free-Modelle: 10 RPM / 100 RPD; konto-/modellabhängig");
 
         // ---------- OpenAI-kompatibel, Startguthaben / Bezahlt ----------
         reg("DeepSeek API", "https://api.deepseek.com/v1/chat/completions", "deepseek-chat",
                 "https://platform.deepseek.com/api_keys", "Sehr guenstig, kein Gratis-Tier");
         reg("Cerebras", "https://api.cerebras.ai/v1/chat/completions", "llama3.1-8b",
-                "https://cloud.cerebras.ai/account/api-keys", "Gratis-Tier, extrem schnell");
+                "https://cloud.cerebras.ai/account/api-keys", "Einmaliges Startguthaben laut Konto; kein dauerhaftes Gratis-Kontingent");
         reg("Mistral", "https://api.mistral.ai/v1/chat/completions", "mistral-small-3.2-24b-instruct",
-                "https://console.mistral.ai/api-keys/", "Gratis-Tier (La Plateforme, 1 Anfrage/s)");
+                "https://console.mistral.ai/api-keys/", "API-Aufrufe werden nach Tarif abgerechnet; kein allgemein zugesichertes Gratis-Kontingent");
         reg("Cohere", "https://api.cohere.ai/compatibility/v1/chat/completions", "command-r7b-12-2024",
-                "https://dashboard.cohere.com/api-keys", "Trial-Keys: 1000 Anfragen/min gratis");
+                "https://dashboard.cohere.com/api-keys", "Trial-Key: Chat 20 RPM / 1.000 API-Aufrufe pro Monat");
         reg("Perplexity", "https://api.perplexity.ai/chat/completions", "sonar",
-                "https://www.perplexity.ai/settings/api", "Mit Websuche, kein Gratis-Tier");
+                "https://www.perplexity.ai/settings/api", "API-Credits; gelegentliche Startguthaben sind zeitlich begrenzt und kontoabhängig");
         reg("Together", "https://api.together.xyz/v1/chat/completions", "meta-llama/Llama-3.3-70B-Instruct-Turbo",
-                "https://api.together.xyz/settings/api-keys", "$1 Startguthaben");
+                "https://api.together.xyz/settings/api-keys", "Kein automatisch zugesichertes Startguthaben; Konto/Tarif prüfen");
         reg("Fireworks", "https://api.fireworks.ai/inference/v1/chat/completions", "accounts/fireworks/models/llama-v3p3-70b-instruct",
-                "https://fireworks.ai/account/api-keys", "$1 Startguthaben");
+                "https://fireworks.ai/account/api-keys", "Kein automatisch zugesichertes Startguthaben; Konto/Tarif prüfen");
         reg("DeepInfra", "https://api.deepinfra.com/v1/openai/chat/completions", "deepseek-ai/DeepSeek-V4.1-Flash",
-                "https://deepinfra.com/dash/api_keys", "$1 Startguthaben, sehr guenstig");
+                "https://deepinfra.com/dash/api_keys", "Startguthaben nicht bestätigt; Pay-per-Token-Tarif");
         reg("NEBIUS", "https://api.studio.nebius.com/v1/chat/completions", "deepseek-ai/DeepSeek-V4.1-Flash",
-                "https://studio.nebius.ai/settings/api-keys", "$1 Startguthaben");
+                "https://studio.nebius.ai/settings/api-keys", "Kein automatisch zugesichertes Startguthaben; Konto/Tarif prüfen");
         reg("Moonshot", "https://api.moonshot.ai/v1/chat/completions", "kimi-k2-0711-preview",
-                "https://platform.moonshot.ai/api-keys", "$5 Startguthaben (Kimi)");
+                "https://platform.moonshot.ai/api-keys", "Kein allgemein zugesichertes Startguthaben; Pay-per-Token");
         reg("Infermatic", "https://api.infermatic.ai/v1/chat/completions", "thedrummer/cydonia-24b-v4.1",
-                "https://infermatic.ai/dashboard/api-keys", "$5 Startguthaben, unzensierte Modelle");
+                "https://infermatic.ai/dashboard/api-keys", "API ab kostenpflichtigem Plan; kostenloser Webchat ist keine API-Quote");
         reg("NanoGPT", "https://nano-gpt.com/api/v1/chat/completions", "chatgpt-4o-latest",
-                "https://nano-gpt.com/settings/api-keys", "$1 Startguthaben, anonym moeglich");
+                "https://nano-gpt.com/settings/api-keys", "Startguthaben/Anonymität nicht pauschal zugesichert; API-Tarif prüfen");
         reg("Scaleway", "https://api.scaleway.ai/v1/chat/completions", "llama-3.3-70b-instruct",
-                "https://console.scaleway.com/project/credentials", "Generative-APIs im Beta gratis");
+                "https://console.scaleway.com/project/credentials", "Free Tier bis zu 1 Mio. Tokens; danach kostenpflichtig, Kontobedingungen prüfen");
         reg("NoFilter", "https://chat.nofilter.ai/api/v1/chat/completions", "standard",
-                "https://nofilter.ai/uncensored-llms/#pricing", "KEIN Gratis-Tier, KEIN anonymer Zugang (401 ohne Key): Business-Zugang ab $79/Monat. Unzensiert ohne Key: '" + HF_GEMMA + "' oder Uncensored.ai (3/Tag gratis)");
+                "https://nofilter.ai/uncensored-llms/#pricing", "Kein kostenloses API-Tier; Business-Zugang ab $79/Monat. Anonymer HF-Space separat verfügbar");
 
         // ---------- andere Protokolle ----------
         reg("Gemini", "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", "gemini-2.5-flash",
-                "gemini", true, "API-Key", "https://aistudio.google.com/apikey", "Google AI Studio: Gratis-Tier");
+                "gemini", true, "API-Key", "https://aistudio.google.com/apikey", "Google AI Studio: Free-Tier modell-/projektabhängig; konkrete Limits pro Modell im Dashboard prüfen");
         reg("Google", "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent", "gemini-2.5-flash",
-                "gemini", true, "API-Key", "https://aistudio.google.com/apikey", "Google AI Studio: Gratis-Tier");
+                "gemini", true, "API-Key", "https://aistudio.google.com/apikey", "Google AI Studio: Free-Tier modell-/projektabhängig; konkrete Limits pro Modell im Dashboard prüfen");
         reg("OpenAI", "https://api.openai.com/v1/chat/completions", "gpt-4o",
                 "https://platform.openai.com/api-keys", "Kein Gratis-Tier");
         reg("Anthropic", "https://api.anthropic.com/v1/messages", "claude-3-5-sonnet-20241022",
                 "anthropic", true, "API-Key", "https://console.anthropic.com/settings/keys", "Kein Gratis-Tier");
 
-        // ---------- uncensored.ai (eigenes Protokoll, Login mit Email+Passwort, 3 Antworten/Tag gratis) ----------
+        // ---------- uncensored.ai (Webchat-Free-Quote nicht als API-Quote verwenden) ----------
         reg("Uncensored.ai", "https://xpasfhcxsldtjymqemey.supabase.co", "default", "uai", true,
-                "email:passwort", "https://uncensored.ai", "Gratis-Account: 3 Antworten/Tag (Pro 9,99 $/Monat)");
+                "email:passwort", "https://uncensored.ai", "Kostenloser Webchat: 3/Tag; API-Zugang Pro-pflichtig, keine kostenlose API-Quote");
     }
     public static final String[] ALL_PROVIDERS = BUILTIN.keySet().toArray(new String[0]);
 
@@ -308,10 +310,10 @@ public class ApiClient {
         return true;
     }
 
-    /** Custom-Provider ohne Key-Pflicht: lokal, Gradio-Space (anonym) und Pollinations. */
+    /** Custom-Provider ohne Key-Pflicht: lokale Laufzeit oder öffentlicher Gradio-Space. */
     private static boolean customNeedsKey(CustomProvider cp) {
         String type = cp.type == null ? "openai" : cp.type;
-        return !"local".equals(type) && !"gradio".equals(type) && !(cp.baseUrl != null && cp.baseUrl.contains("text.pollinations.ai"));
+        return !"local".equals(type) && !"gradio".equals(type);
     }
 
     public static class Result {
@@ -347,9 +349,9 @@ public class ApiClient {
     static ProviderInfo infoForEntry(ModelCatalog.ModelEntry entry, Prefs prefs) {
         ProviderInfo builtin = BUILTIN.get(entry.provider);
         String type = builtin != null ? builtin.type : customType(entry.provider, prefs);
-        String url = prefs.getProviderUrl(entry.provider);
+        String url = migrateProviderUrl(entry.provider, prefs.getProviderUrl(entry.provider));
         if (url.isEmpty()) url = entry.apiBase != null && !entry.apiBase.isEmpty() ? entry.apiBase : (builtin != null ? builtin.baseUrl : "");
-        String model = prefs.getProviderModel(entry.provider);
+        String model = migrateProviderModel(entry.provider, prefs.getProviderModel(entry.provider));
         if (model.isEmpty()) model = entry.modelId != null && !entry.modelId.isEmpty() ? entry.modelId : (builtin != null ? builtin.model : "");
         boolean needsKey = builtin != null ? builtin.needsKey : entry.needsKey;
         String keyHint = builtin != null ? builtin.keyHint : "API-Key";
@@ -364,8 +366,8 @@ public class ApiClient {
     }
 
     static ProviderInfo getProviderInfo(String name, Prefs prefs) {
-        String url = prefs.getProviderUrl(name);
-        String model = prefs.getProviderModel(name);
+        String url = migrateProviderUrl(name, prefs.getProviderUrl(name));
+        String model = migrateProviderModel(name, prefs.getProviderModel(name));
         ProviderInfo builtin = BUILTIN.get(name);
         if (builtin != null) {
             if (url.isEmpty()) url = builtin.baseUrl;
@@ -383,6 +385,19 @@ public class ApiClient {
             }
         }
         return null;
+    }
+
+    /** Migriert gespeicherte Pollinations-Einstellungen vom alten Text-Endpoint auf die aktuelle v1-API. */
+    static String migrateProviderUrl(String provider, String url) {
+        if ("Pollinations".equals(provider) && url != null
+                && url.contains("text.pollinations.ai")) return "https://gen.pollinations.ai/v1";
+        return url == null ? "" : url;
+    }
+
+    static String migrateProviderModel(String provider, String model) {
+        if ("Pollinations".equals(provider) && "openai-fast".equals(model))
+            return "openai/gpt-oss-20b";
+        return model == null ? "" : model;
     }
 
     // FIX #6: Der Modell-Katalog (und Custom-Provider) liefern Basis-URLs ohne Endpoint
@@ -427,7 +442,7 @@ public class ApiClient {
     }
 
     // Gibt alle Provider zurueck, die fuer einen Fallback ueberhaupt in Frage kommen:
-    // Provider OHNE Key-Pflicht (Pollinations, HF Space) immer, sonst nur mit API-Key, LocalLLM nur wenn erreichbar.
+    // Provider ohne Key-Pflicht (HF Space) immer; Key-Provider nur mit Key; lokale Provider erst nach Reachability-Check.
     public static List<String> getFallbackCandidates(Prefs prefs, String exclude) {
         List<String> list = new ArrayList<>();
         for (String p : ALL_PROVIDERS) {
@@ -439,13 +454,17 @@ public class ApiClient {
     }
 
     private static boolean isLocalRuntimeName(String provider) {
-        return "LocalLLM".equals(provider) || "Ollama".equals(provider)
-                || "LM Studio".equals(provider);
+        return isLocalRuntimeProvider(provider);
+    }
+
+    /** Built-in providers use account/model quotas; changing the IP does not replenish them. */
+    public static boolean shouldRotateIpForProvider(String provider) {
+        return provider != null && !BUILTIN.containsKey(provider) && !isLocalRuntimeProvider(provider);
     }
 
     /**
-     * Fallback-Reihenfolge: fuer unzensierte Modelle zuerst die keyless unzensierten Quellen (HF Space),
-     * dann der Rest (Pollinations, Provider mit Key ...), LocalLLM zuletzt (nur wenn erreichbar).
+     * Fallback-Reihenfolge: für unzensierte Modelle zuerst den anonymen HF-Space,
+     * danach die übrigen Provider mit hinterlegtem Key; lokale Server zuletzt. Pollinations braucht jetzt einen Key.
      */
     private static List<String> orderedCandidates(List<String> in, final String category) {
         List<String> out = new ArrayList<>(in);
@@ -471,10 +490,10 @@ public class ApiClient {
         if ("NoFilter".equals(provider))
             return "NoFilter gibt es nur fuer Business-Kunden ($79/Monat) - KEIN anonymer Zugang moeglich. Unzensiert ohne Key: '" + HF_GEMMA + "' waehlen.";
         if ("Uncensored.ai".equals(provider))
-            return "Uncensored.ai: gratis Account auf uncensored.ai anlegen, dann 'email:passwort' als Key eintragen (3 Antworten/Tag). Ohne Key: '" + HF_GEMMA + "'.";
+            return "Uncensored.ai: 3 kostenlose Webchat-Antworten/Tag sind keine API-Quote; API-Zugang ist Pro-pflichtig. Ohne API-Key: '" + HF_GEMMA + "' verwenden.";
         String link = b == null ? "" : b.keyUrl;
-        return "API-Key fuer " + provider + " fehlt" + (link.isEmpty() ? "" : " (gibt es hier: " + link + ")")
-                + " - bis dahin antwortet anonym '" + HF_GEMMA + "' oder Pollinations.";
+        return "API-Key für " + provider + " fehlt" + (link.isEmpty() ? "" : " (gibt es hier: " + link + ")")
+                + " - bis dahin kann der anonyme HF-Space '" + HF_GEMMA + "' verwendet werden.";
     }
 
     public static Result callWithFallback(String prefProvider, Prefs prefs, List<ChatMessage> history, String userText, String category) {
@@ -489,6 +508,7 @@ public class ApiClient {
     private static Result callWithFallback(ProviderInfo info, String prefProvider, String category,
                                            Prefs prefs, List<ChatMessage> history, String userText) {
         if (info == null) return new Result("Provider nicht gefunden", prefProvider, true);
+        boolean localUnavailable = isLocalRuntimeName(info.name) && !isLocalRuntimeUp(info.name, prefs);
         if ("Image".equalsIgnoreCase(category)) {
             long start = System.currentTimeMillis();
             Result r = generateImage(info, prefs, userText);
@@ -496,9 +516,8 @@ public class ApiClient {
             return r;
         }
         String sysPrompt = prefs.getSystemPrompt();
-        // Ohne Key gibt es beim gewaehlten Provider NICHTS zu versuchen (Server antwortet 401). Das
-        // AUSWEICHEN ist jetzt EINSTELLBAR (Nutzerwunsch): Fallback-Schalter AUS -> Fehler klar anzeigen
-        // (mit Root-Cause), KEIN stiller Ausweich. Schalter AN -> anonyme Route (wie bisher).
+        // Ohne Key gibt es beim gewählten Provider nichts zu versuchen. Fallback bleibt einstellbar:
+        // AUS -> klarer Fehler; AN -> andere verfügbare Gratis-/Key-/lokale Routen prüfen.
         if (info.needsKey && keyFor(info.name, prefs).isEmpty()) {
             if (!prefs.getFallbackEnabled())
                 return new Result("Kein API-Key für " + info.name + " – Ausweichen ist in ⚙️ Einstellungen deaktiviert (🔄 Fallback). "
@@ -512,30 +531,32 @@ public class ApiClient {
                 Result alt = callSingle(getProviderInfo(cand, prefs), prefs, history, userText, sysPrompt);
                 alt.latency = System.currentTimeMillis() - fbs;
                 if (!alt.isError) {
-                    alt.note = "Kein Key fuer " + info.name + " - geantwortet hat " + cand + " (anonym, gratis)";
+                    alt.note = "Kein Key für " + info.name + " - geantwortet hat " + cand;
                     if (rotatedInfo != null) alt.note += " – 🌐 IP gewechselt: " + rotatedInfo;
                     return alt;
                 }
-                // Anfragen pro IP aufgebraucht (ZeroGPU-Kontingent, 429, Rate-Limit)? -> IP wechseln,
-                // damit die nächsten keyless-Kandidaten mit frischer IP laufen.
-                if (rotatedInfo == null && prefs.isIpAutoRotate() && IpRotator.isQuotaSignal(alt.text)) {
+                // Account-/Modellquoten werden nicht per IP-Wechsel erneuert; Rotation nur für Custom-Provider.
+                if (rotatedInfo == null && prefs.isIpAutoRotate()
+                        && shouldRotateIpForProvider(cand) && IpRotator.isQuotaSignal(alt.text)) {
                     String d = rotateIp(prefs);
                     if (d != null) rotatedInfo = d;
                 }
                 last = alt;
             }
             String msg = noKeyHint(info.name);
-            if (last != null) msg += "\nAnonym-Fallback (" + last.actualProvider + ") schlug fehl: " + last.text;
+            if (last != null) msg += "\nFallback-Kandidat (" + last.actualProvider + ") schlug fehl: " + last.text;
             if (rotatedInfo != null) msg += "\n🌐 IP gewechselt (" + rotatedInfo + ") – half nicht mehr in dieser Kette";
             return new Result(msg, info.name, true);
         }
         long start = System.currentTimeMillis();
-        Result r = callSingle(info, prefs, history, userText, sysPrompt);
+        Result r = localUnavailable
+                ? new Result("Lokaler Server für " + info.name + " ist nicht erreichbar. Runtime starten oder anderen Provider wählen.",
+                        info.name, true)
+                : callSingle(info, prefs, history, userText, sysPrompt);
         r.latency = System.currentTimeMillis()-start;
         if (!r.isError || !prefs.getFallbackEnabled()) return r;
-        // FIX #4: frueher wurden ALLE Provider durchprobiert - auch ohne API-Key und
-        // LocalLLM mit 30s-Connect-Timeout. Jetzt: nur Provider mit Key oder ohne Key-Pflicht,
-        // LocalLLM nur wenn erreichbar. Pollinations (keyless) ist damit immer eine Rettungsinsel.
+        // Fallback: nur Provider mit Key oder explizit keyless; lokale Server nur bei erreichbarem Endpoint.
+        // Pollinations benötigt aktuell einen API-Key und positiven berechtigten Saldo.
         List<String> tried = new ArrayList<>();
         String rotatedInfo = null;   // 🌐 IP-Wechsel bei Quota/429 (max. 1x pro Kette)
         for (String cand : orderedCandidates(getFallbackCandidates(prefs, prefProvider), category)) {
@@ -548,14 +569,15 @@ public class ApiClient {
                 if (rotatedInfo != null) alt.note += " – 🌐 IP gewechselt: " + rotatedInfo;
                 return alt;
             }
-            // Quota/429 am Fallback-Kandidaten -> IP wechseln (einmal), Rest der Kette mit neuer IP
-            if (rotatedInfo == null && prefs.isIpAutoRotate() && IpRotator.isQuotaSignal(alt.text)) {
+            // Nur bei unbekannten Custom-Providern kann eine IP-Rotation sinnvoll sein.
+            if (rotatedInfo == null && prefs.isIpAutoRotate()
+                        && shouldRotateIpForProvider(cand) && IpRotator.isQuotaSignal(alt.text)) {
                 String d = rotateIp(prefs);
                 if (d != null) rotatedInfo = d;
             }
             tried.add(cand + ": " + alt.text);
         }
-        // Wenn der Fallback ebenfalls scheiterte, zeigt der Fehler auch WARUM (z.B. Pollinations 45-s-Limit)
+        // Wenn der Fallback ebenfalls scheiterte, zeigt der Fehler auch die Provider-Ursache.
         if (!tried.isEmpty()) r.text += "\nFallback " + String.join(" | ", tried);
         if (rotatedInfo != null) r.text += "\n🌐 IP gewechselt (" + rotatedInfo + ") – half nicht mehr in dieser Kette";
         return r;
@@ -571,8 +593,7 @@ public class ApiClient {
     static Result callSingle(ProviderInfo info, Prefs prefs, List<ChatMessage> history, String userText, String sysPrompt) {
         String provider = info.name;
         String key = keyFor(provider, prefs);
-        // FIX: Key-Pflicht haengt jetzt am Provider (needsKey), nicht mehr am Namen "LocalLLM" -
-        // dadurch funktioniert Pollinations ganz ohne Key.
+        // Key-Pflicht hängt am Provider (needsKey); Pollinations verlangt einen Key, lokale Runtimes nicht.
         if (info.needsKey && key.isEmpty()) return new Result("Kein API-Key für "+provider, provider, true);
         try {
             String text;
@@ -869,10 +890,12 @@ public class ApiClient {
                         if (content == null) content = choices.getJSONObject(0).optString("text", "Keine Antwort");
                         return content;
                     }
-                    // FIX: 429 (Rate-Limit) bei Pollinations = 45-Sekunden-Sperre -> verstaendliche Meldung
+                    // 429/402: Retry-After und tatsächliches Konto-/Modellkontingent statt fixer 45-Sekunden-Behauptung.
                     if (r.code() == 402 || r.code() == 429) {
                         return "Fehler " + r.code() + " (Rate-Limit): " + shorten(json, 220)
-                                + (url.contains("pollinations") ? "\n↳ Gratis-Limit: 1 Antwort alle 45 s. Kurz warten und erneut senden." : "\n↳ Tages-/Minuten-Limit erreicht. Anderen Provider waehlen.");
+                                + retryAfterHint(r)
+                                + (url.contains("pollinations") ? "\n↳ Gratis-Modelle: 20 RPM / 2.000 pro rollierende 24 h; API-Key/Saldo prüfen."
+                                : "\n↳ Tages-/Minuten-Limit erreicht. Anderen Provider wählen.");
                     }
                     if (r.code()<500 || attempt==1) return friendlyHttpError(r.code(), json);
                 } catch (IOException e) { if (attempt==1) return ioError(e); }  // FIX #7
@@ -1102,6 +1125,15 @@ public class ApiClient {
         return t.isEmpty() ? "Keine Antwort vom Modell (Uncensored.ai - Tageslimit erreicht?)." : t;
     }
 
+    /** Liefert Retry-After als parsebaren Sekundenhinweis für den Agent-Cooldown. */
+    private static String retryAfterHint(Response response) {
+        String value = response == null ? null : response.header("Retry-After");
+        if (value == null || value.trim().isEmpty()) return "";
+        String v = value.trim();
+        if (v.matches("\\d{1,6}")) return " Retry-After: " + v + " seconds.";
+        return " Retry-After: " + v;
+    }
+
     // FIX #7: Einheitliche, verstaendliche Meldung fuer Netzwerkfehler (frueher als
     // "Parsing-Fehler" getarnt). Erkennt auch einen nicht erreichbaren Proxy (Tor/Orbot).
     private static String ioError(IOException e) {
@@ -1120,22 +1152,12 @@ public class ApiClient {
     // Ablauf: POST {base}/gradio_api/call/chat  {"data":[text, files, history, thinking, max_new_tokens,
     // image_token_budget, system_prompt, temperature, top_p, top_k, repetition_penalty]} -> {"event_id": ...}
     // dann GET {base}/gradio_api/call/chat/{event_id} -> SSE mit event: heartbeat/complete/error und data: [...]
-    // Antwort: [{"reasoning": "", "content": "..."}]. ZeroGPU-Kontingent (anonym 180 s/Tag/IP) kommt als event: error.
+    // Antwort: [{"reasoning": "", "content": "..."}]. ZeroGPU-Kontingent (2 min/Tag unangemeldet, 5 min/Tag Free-Account) kommt als event: error.
     // =====================================================================================
     private static String callGradio(ProviderInfo info, String key, Prefs prefs, List<ChatMessage> history,
                                      String userText, String sysPrompt) {
-        String r = callGradioOnce(info, key, prefs, history, userText, sysPrompt);
-        // Automatischer IP-Wechsel bei aufgebrauchtem ZeroGPU-Kontingent (pro IP): ein Retry mit
-        // neuer IP (Tor/Orbot oder eigener Proxy). Nur 1 Retry – keine Endlosschleife.
-        if (IpRotator.isQuotaSignal(r) && prefs.isIpAutoRotate()) {
-            String desc = rotateIp(prefs);
-            if (desc == null)
-                return r + "\n🌐 IP-Wechsel nicht möglich: Tor/Orbot (127.0.0.1:9050) nicht erreichbar und keine eigenen Rotations-Proxys – Kontingent erneuert sich später von selbst";
-            String r2 = callGradioOnce(info, key, prefs, history, userText, sysPrompt);
-            if (!IpRotator.isQuotaSignal(r2)) return r2;
-            return r2 + "\n🌐 IP-Wechsel zu " + desc + " durchgeführt – auch die neue IP hat kein Kontingent mehr";
-        }
-        return r;
+        // ZeroGPU-Quota ist konto-/zeitbezogen; ein IP-Wechsel erneuert es nicht.
+        return callGradioOnce(info, key, prefs, history, userText, sysPrompt);
     }
 
     private static String callGradioOnce(ProviderInfo info, String key, Prefs prefs, List<ChatMessage> history,
@@ -1253,8 +1275,8 @@ public class ApiClient {
             String wait = "";
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("Try again in ([0-9:]+)").matcher(err);
             if (m.find()) wait = " Wieder frei in " + m.group(1) + " h.";
-            return "anonymes HF-GPU-Kontingent erreicht (180 s/Tag pro IP)." + wait
-                    + " Loesung: warten, anderes WLAN/Mobilfunk, oder gratis HF-Token hinterlegen (= mehr Kontingent).";
+            return "anonymes HF-GPU-Kontingent erreicht (2 min/Tag unangemeldet; 5 min/Tag Free-Account)." + wait
+                    + " Lösung: bis zum 24-h-Reset warten; ein kostenloses HF-Konto hat ein höheres ZeroGPU-Tageskontingent.";
         }
         if (low.contains("no gpu was available")) return "auf dem HF-Space war kein GPU frei (Anonym-Warteschlange). Spater erneut oder HF-Token hinterlegen.";
         if (low.contains("illegal duration")) return "der HF-Space ist falsch konfiguriert (ZeroGPU illegal duration).";
@@ -1465,7 +1487,7 @@ public class ApiClient {
                     // Provider hat stream ignoriert -> normaler JSON-Pfad (Body ist kein SSE)
                 }
                 String json = readBodyCapped(r, 2_000_000);
-                if (!r.isSuccessful()) return agentError("HTTP " + r.code() + ": " + shorten(json, 300));
+                if (!r.isSuccessful()) return agentError("HTTP " + r.code() + ": " + shorten(json, 300) + retryAfterHint(r));
                 JSONObject obj = new JSONObject(json);
                 if (obj.has("error") && !obj.has("choices")) return agentError(String.valueOf(obj.get("error")));
                 return obj;

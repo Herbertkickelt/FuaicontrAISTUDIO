@@ -24,7 +24,7 @@ public class LocalModelDiscoveryTest {
                 LocalModelDiscovery.openAiBase("Ollama", "http://127.0.0.1:11434"));
         assertEquals("http://127.0.0.1:1234/v1",
                 LocalModelDiscovery.openAiBase("LM Studio", "http://127.0.0.1:1234"));
-        assertEquals("http://127.0.0.1:8080",
+        assertEquals("http://127.0.0.1:8080/v1",
                 LocalModelDiscovery.openAiBase("llama.cpp", "http://127.0.0.1:8080"));
     }
 

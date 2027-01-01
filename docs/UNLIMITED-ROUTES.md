@@ -1,34 +1,45 @@
-# Unendliche Routen (∞-Modus) – getestete Wege für kostenlose Dauer-Ausführung
+# Mehrfach-Routing mit begrenzten Durchläufen
 
-Der ∞-Modus (⚙️ Einstellungen → „∞ Unbegrenzt") rotiert automatisch über Routen, bis die Aufgabe
-fertig ist oder der Stop-Button gedrückt wird. Eine **∞-Route** ist eine Kombination aus
-keyless/Free-Provider + Limit-Umgehung (IP-Wechsel, Modell-Pool-Rotation oder Cooldown).
+Der große Modellpool (Einstellungen → Agent-Routing) erweitert die Kandidaten auf alle
+kostenlosen Modelle und Key-Provider. **Er führt niemals zu einer Endlosschleife:**
+`AgentRoutes.MAX_AGENT_ROUTE_ROUNDS` begrenzt den Agenten auf drei vollständige Durchläufe.
+Zwischen Durchläufen kann eine 15-Sekunden-Pause liegen. Stop bricht den Lauf ab.
 
-## Route 1: Pollinations keyless + Cooldown (LIVE GETESTET ✅)
-- **Test (2026-12-28, live)**: `POST https://text.pollinations.ai/openai` mit `{"model":"openai-fast","messages":[…]}` **ohne Key** → `200` + gültige Antwort (`"content":"ROUTE1-OK"`).
-- **Limit live bestätigt**: unmittelbarer Zweit-Request → `"Free limit reached: 1 reply every 45 seconds per network. Please wait 41 seconds …"`.
-- **App-Verhalten**: Limit-Text wird als Quota-Signal erkannt → **Cooldown-Pause (aus dem Text gelesene Wartezeit, cap 120 s) → gleiche Route erneut** („∞ ohne Wechsel"); zusätzlich IP-Wechsel (direct ↔ Tor) als Beschleunigung möglich.
-- Ergebnis: 1 Antwort/45 s pro IP dauerhaft, automatisch.
+## Provider und Limits
 
-## Route 2: Anonymes HF-Space (ZeroGPU) + IP-Wechsel (LIVE GETESTET ✅)
-- **Test (live)**: `POST …/gradio_api/call/chat` mit `{"data":[…]}` → `event_id` ✓; SSE-Antwort bei erschöpftem Kontingent: `"error": "'You have exceeded your ZeroGPU runs limit. Authenticate with a Hugging Face token for more quota …'"`.
-- **App-Verhalten**: Quota-Signal erkannt → **automatischer IP-Wechsel (direct ↔ Tor/Orbot ↔ eigene Proxys) → 1 Retry**; anschließend geht es in der Multi-Route-Kette beim nächsten keyless-Provider weiter.
-- Gratis-HF-Token (optional hinterlegbar) = deutlich mehr ZeroGPU-Kontingent pro IP.
+- **Hugging Face ZeroGPU Space:** 2 Minuten GPU-Zeit pro Tag unangemeldet bzw. 5 Minuten
+  für Free-Accounts. Das Kontingent ist konto-/zeitbezogen; ein IP-Wechsel erneuert es nicht.
+- **Pollinations:** aktueller OpenAI-kompatibler Endpoint `https://gen.pollinations.ai/v1`;
+  API-Key und berechtigter Saldo erforderlich. Free-Modelle: 20 RPM und 2.000 Anfragen
+  pro rollierende 24 Stunden; niedrigere Modellgrenzen und Retry-After können gelten.
+- **OpenRouter `:free`:** 20 RPM und 50 RPD; nach mindestens 10 USD gekauften Credits
+  kann das Tageslimit auf 1.000 steigen. Die App zeigt die konservative Free-Quote.
+- **Groq GPT-OSS 120B:** Free-Plan 10 RPM / 100 RPD für dieses Modell; andere Modelle
+  und Organisationskonten können andere Limits haben.
+- **Cohere Trial:** Chat 20 RPM und 1.000 API-Aufrufe pro Monat.
+- **Z.ai GLM-4.7-Flash:** kostenloser Tokenpreis; eine universelle RPM-/Tagesquote ist
+  nicht veröffentlicht und muss im Konto geprüft werden.
+- **NagaAI / ElectronHub:** bedingte Free-Tiers; die angezeigten Limits können von Konto,
+  Modell und Ad-Rewards abhängen.
+- **NVIDIA NIM, ModelScope, SiliconFlow und weitere:** Modell-/kontoabhängige Limits;
+  keine pauschalen RPM-/RPD-Versprechen.
 
-## Route 3: OpenRouter :free-Pool + Modell-Rotation (Mechanik getestet ✅, Unit-Tests)
-- Gratis-Account (kostenlos, keine Karte) → ein Key; das Rate-Limit gilt **pro :free-Modell** (~50 Anfragen/Tag je Modell), nicht pro Account.
-- **App-Verhalten (∞-Modus)**: `AgentRoutes.candidatesAll()` rotiert über **alle** :free-Modelle des Katalogs (DeepSeek-R1, Llama, Qwen, GLM, Mistral …) – Pool-Größe × 50/Tag = praktisch unendlich; danach Runde mit Cooldown/IP-Wechsel.
-- Unit-Test: `AgentRoutesTest.candidatesAllRotatesEveryModelOfFreeProvider`.
+Provider-Limits werden im Provider-/API-Key-Bereich mit Standdatum und Link zur Dokumentation
+angezeigt. Unbekannte oder kontoabhängige Zahlen werden nicht erfunden. HTTP 429 und
+`Retry-After` werden ausgewertet; nach einem erschöpften Provider-Kontingent wird derselbe
+Provider im aktuellen Agent-Lauf nicht in jeder Runde erneut aufgerufen.
 
-## Route 4: Gratis-Key-Provider-Pool + Modell-Rotation (Mechanik getestet ✅)
-- Kostenlose Keys (Account ohne Kosten): **Groq** (sehr schnell, Tageslimit), **Cerebras**, **Mistral**, **GitHub Models** (GitHub-PAT), **NVIDIA NIM**, **SambaNova**, **Cohere**, **Google AI Studio/Gemini** (Free-Tier).
-- **App-Verhalten**: Keys einmal in ⚙️ hinterlegen (und mit 💾-Sicherung persistent machen) → Multi-Route rotiert bei Limit über Provider **und** deren Modelle (`candidatesAll`).
+## IP-Wechsel
 
-## Kettenschaltung (wie die App die Routen kombiniert)
-```
-Nutzer-Wahl → keyless (HF-Space, Pollinations) → Free-Tier mit Key (alle Modelle)
-     ↑                                                      │
-     └──── IP-Wechsel (direct↔Tor↔Proxy) + 15 s Pause ←─────┘   (∞-Runden bis Erfolg/Stop)
-```
-- Quota-Signal-Erkennung: ZeroGPU-Meldung, deutsche Kontingent-Meldung, HTTP 429, `rate limit`, `limit reached`, `free limit`, `please wait` (alle live verifizierten Texte sind in Unit-Tests abgesichert).
-- Stop-Button beendet die ∞-Kette jederzeit; Ansicht „💬 Antworten" hält den Vordergrund clean.
+Bekannte Provider verwenden überwiegend Modell-, Account- oder Organisationskontingente.
+Deshalb versucht die App bei diesen Anbietern keinen IP-Wechsel. IP-Rotation bleibt nur für
+benutzerdefinierte Endpunkte verfügbar, wenn deren Limits tatsächlich IP-basiert sind.
+
+## Lokale Modelle
+
+`llama.cpp` ist als lokaler OpenAI-kompatibler Provider eingebunden. FullAiContr kann über
+Termux `llama-server` bauen, GGUF-Modelle starten und stoppen sowie `/v1/models` erkennen.
+Agent-Tool-Calling hängt davon ab, ob das Modell und sein Chat-Template Tools unterstützen.
+Die Legacy-Route `LocalLLM` über `/completion` bleibt textbasiert.
+
+Siehe [LOCAL_MODELS_TERMUX.md](LOCAL_MODELS_TERMUX.md) für Einrichtung und Bedienung.

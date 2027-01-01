@@ -28,7 +28,7 @@ Nachrichtfluss: `MainActivity` (UI/State) → `ApiClient` (wählt Provider+Proto
 ### ApiClient (Herzstück)
 - Provider-Register: `reg("Name", url, modell, protokoll, ...)`-Aufrufe; jeder im Katalog genutzte Provider muss hier registriert sein (Test prüft das).
 - Protokolle: `openai` (OpenAI-kompatibel/SSE), `gemini` (nativ), `anthropic`, `llamacpp`, `uncensored` (Uncensored.ai, SSE reverse-engineered, Login email:passwort), `gradio` (HF-Spaces, keyless/anonym).
-- No-Key-Auto-Route: Key-Provider ohne Key → anonymer Gratis-Provider antwortet (Uncensored→HF-Space zuerst, sonst Pollinations), mit transparentem Hinweis.
+- No-Key-Auto-Route: Key-Provider ohne Key → verfügbare anonyme/lokale oder kostenlose Key-Provider prüfen. Pollinations benötigt API-Key + berechtigten Saldo; HF ZeroGPU ist konto-/zeitlimitiert.
 - Stop-Button bricht laufende HTTP-Anfragen wirklich ab.
 
 ### ModelCatalog

@@ -7,11 +7,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Multi-Route-Kandidaten für den Agent-Modus (Free-Tier-Failover über verschiedene
- * Modelle/Provider): Nutzer-Wahl zuerst, dann keyless (kein Account nötig), dann
- * Free-Tier-Provider mit hinterlegtem Key. Dedupe pro Provider. JVM-testbar.
+ * Multi-Route-Kandidaten für den Agent-Modus: Nutzer-Wahl zuerst, danach keyless/lokale
+ * Runtimes und kostenlose API-Modelle mit hinterlegtem Key. Dedupe pro Provider. JVM-testbar.
  */
 public final class AgentRoutes {
+
+    /** Hard safety cap: unlimited-route preference expands the pool, never the number of passes. */
+    public static final int MAX_AGENT_ROUTE_ROUNDS = 3;
 
     private AgentRoutes() { }
 
@@ -33,7 +35,7 @@ public final class AgentRoutes {
             out.add(current);
             seenProviders.add(current.provider);
         }
-        // keyless zuerst (HF-Space, Pollinations): funktionieren ohne jeden Account
+        // keyless zuerst (HF-Space); Pollinations braucht API-Key und berechtigten Saldo
         for (ModelCatalog.ModelEntry e : catalog) {
             if (!e.needsKey && !"Image".equalsIgnoreCase(e.category) && seenProviders.add(e.provider)) out.add(e);
         }
@@ -46,14 +48,13 @@ public final class AgentRoutes {
     }
 
     /**
-     * Start-Route = getesteter Gratis-Anbieter (Nutzeranforderung "starte immer mit einem
-     * getesteten gratis Anbieter"). Reihenfolge:
-     *   1. Pollinations (live getestet, schnell, keyless)
-     *   2. andere keyless (HF-Space anonym – live getestet)
-     *   3. Free-Tier mit Key + positiv getestet (Provider-Test-Suite)
-     *   4. Free-Tier mit Key (ungetestet)
+     * Start-Route = verfügbarer kostenloser Anbieter. Reihenfolge:
+     *   1. anonymer HF-Space (ZeroGPU; begrenztes Tageskontingent)
+     *   2. Pollinations (Free-Modell, API-Key + berechtigter Saldo erforderlich)
+     *   3. weitere keyless/lokale Runtimes
+     *   4. kostenlose Key-Provider, zuerst positiv getestet
      * Paid/Nutzer-Wahl: bewusst NICHT vorn (Schalter "Immer gratis starten").
-     * Ohne Dedupe (Modell-Pool-Rotation bleibt erhalten).
+     * Ohne Dedupe; die Anzahl der Agent-Durchläufe bleibt dennoch auf 3 begrenzt.
      */
     public static List<ModelCatalog.ModelEntry> testedFreeFirst(List<ModelCatalog.ModelEntry> catalog,
                                                                 HasKey hasKey,
@@ -65,9 +66,11 @@ public final class AgentRoutes {
         List<ModelCatalog.ModelEntry> freeUntested = new ArrayList<>();
         for (ModelCatalog.ModelEntry e : catalog) {
             if ("Image".equalsIgnoreCase(e.category)) continue;
-            if (!e.needsKey) {
-                if ("Pollinations".equals(e.provider)) pollinations.add(e);
-                else if ("Uncensored".equalsIgnoreCase(e.category)) uncensoredAnon.add(e);   // z.B. Gemma-Space (ANONYM)
+            if ("Pollinations".equals(e.provider)) {
+                // Aktuelle Pollinations-API: Key + positiver berechtigter Saldo erforderlich.
+                if (e.free && hasKey.hasKey(e.provider)) pollinations.add(e);
+            } else if (!e.needsKey) {
+                if ("Uncensored".equalsIgnoreCase(e.category)) uncensoredAnon.add(e);
                 else otherKeyless.add(e);
             } else if (e.free && hasKey.hasKey(e.provider)) {
                 if (testedOk != null && testedOk.contains(e.provider)) freeTested.add(e);
@@ -76,7 +79,7 @@ public final class AgentRoutes {
         }
         List<ModelCatalog.ModelEntry> out = new ArrayList<>();
         out.addAll(uncensoredAnon);      // Route 1: ungefiltert + anonym (keine Inhalts-Ablehnungen)
-        out.addAll(pollinations);        // Route 2: live getestet (docs/UNLIMITED-ROUTES.md)
+        out.addAll(pollinations);        // Route 2: nur mit vorhandenem API-Key
         out.addAll(otherKeyless);        // Route 3: weitere keyless
         out.addAll(freeTested);          // Route 4: positiv getestete Free-Tier
         out.addAll(freeUntested);        // Route 5: Free-Tier ungetestet
@@ -84,9 +87,8 @@ public final class AgentRoutes {
     }
 
     /**
-     * ∞-Modus: wie candidates(), aber OHNE Provider-Dedupe – ALLE keyless/Free-Modelle sind
-     * Routen. Damit rotiert ein Provider mit vielen Gratis-Modellen intern über seine Modelle
-     * (z.B. OpenRouter :free-Pool: Limit gilt pro Modell, nicht pro Provider).
+     * Großer Modellpool: wie candidates(), aber OHNE Provider-Dedupe – alle keyless/Free-Modelle
+     * sind Routen. Der Runner begrenzt vollständige Durchläufe unabhängig davon auf drei.
      */
     public static List<ModelCatalog.ModelEntry> candidatesAll(ModelCatalog.ModelEntry current,
                                                               List<ModelCatalog.ModelEntry> catalog,

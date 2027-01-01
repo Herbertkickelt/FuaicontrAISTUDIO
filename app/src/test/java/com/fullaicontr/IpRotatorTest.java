@@ -110,7 +110,7 @@ public class IpRotatorTest {
     }
 
     @Test public void detectsGermanQuotaMessage() {
-        assertTrue(IpRotator.isQuotaSignal("Fehler (HF Space): anonymes HF-GPU-Kontingent erreicht (180 s/Tag pro IP). Loesung: warten ..."));
+        assertTrue(IpRotator.isQuotaSignal("Fehler (HF Space): ZeroGPU-Kontingent erreicht (2 min/Tag unangemeldet; 5 min/Tag Free-Account). Lösung: 24-h-Reset abwarten ..."));
     }
 
     @Test public void detectsRateLimits() {
@@ -126,16 +126,15 @@ public class IpRotatorTest {
         assertFalse(IpRotator.isQuotaSignal(" Hallo, hier ist deine Antwort "));
     }
 
-    @Test public void detectsPollinationsFreeLimitText() {
-        // Live-Signal (getestet 2026-12-28): "Free limit reached: 1 reply every 45 seconds per network"
-        assertTrue(IpRotator.isQuotaSignal("Free limit reached: 1 reply every 45 seconds per network. Please wait 41 seconds or get unlimited replies, then try again."));
-        assertTrue(IpRotator.isQuotaSignal("free limit reached"));
-        assertTrue(IpRotator.isQuotaSignal("please wait 30 seconds"));
+    @Test public void detectsGenericRateLimitAndRetryAfter() {
+        assertTrue(IpRotator.isQuotaSignal("HTTP 429: free model limit reached. Retry-After: 41 seconds"));
+        assertEquals(41, IpRotator.waitSeconds("HTTP 429 Retry-After: 41 seconds"));
+        assertEquals(45, IpRotator.waitSeconds("Custom provider says every 45 seconds"));
     }
 
     @Test public void waitSecondsParsesWaitHints() {
-        assertEquals(41, IpRotator.waitSeconds("Free limit reached: 1 reply every 45 seconds per network. Please wait 41 seconds"));
-        assertEquals(45, IpRotator.waitSeconds("Limit: 1 reply every 45 seconds"));
+        assertEquals(41, IpRotator.waitSeconds("Custom provider rate limit. Please wait 41 seconds"));
+        assertEquals(45, IpRotator.waitSeconds("Custom provider cooldown: every 45 seconds"));
         assertEquals(0, IpRotator.waitSeconds("kein Hinweis"));
         assertEquals(0, IpRotator.waitSeconds(null));
         assertTrue(IpRotator.waitSeconds("Please wait 99999 seconds") <= 300);   // Cap
@@ -149,4 +148,9 @@ public class IpRotatorTest {
         assertEquals(300, IpRotator.waitSeconds("Please wait 2147483648 seconds"));     // > Integer.MAX_VALUE
         assertEquals(300, IpRotator.waitSeconds("Please wait 9999999999 seconds"));     // 10 Ziffern, > Cap
     }
+    @Test public void retryAfterHeaderIsParsed() {
+        assertEquals(30, IpRotator.waitSeconds("HTTP 429 Retry-After: 30 seconds"));
+        assertEquals(300, IpRotator.waitSeconds("Retry-After: 900"));
+    }
+
 }

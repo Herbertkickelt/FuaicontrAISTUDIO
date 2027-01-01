@@ -55,7 +55,7 @@ public final class LocalModelDiscovery {
         results.add(discover("LM Studio", LM_STUDIO_URL,
                 "/v1/models", "/v1/models"));
         results.add(discover("llama.cpp", LLAMA_CPP_URL,
-                "/v1/models", "/v1/models"));
+                null, "/v1/models"));
         return Collections.unmodifiableList(results);
     }
 
@@ -202,7 +202,6 @@ public final class LocalModelDiscovery {
             else if ("LM Studio".equals(runtime)) base = LM_STUDIO_URL;
             else base = LLAMA_CPP_URL;
         }
-        if ("llama.cpp".equalsIgnoreCase(runtime)) return base;
         if (base.endsWith("/v1")) return base;
         return base + "/v1";
     }

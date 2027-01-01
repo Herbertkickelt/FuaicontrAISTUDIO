@@ -40,7 +40,7 @@ public class ModelCatalogTest {
     @Test public void keylessOnlyForAnonymousProviders() {
         for (ModelCatalog.ModelEntry e : ModelCatalog.getAll()) {
             if (!e.needsKey) assertTrue("keyless nicht erlaubt fuer " + e.provider,
-                    e.provider.equals("Pollinations") || e.provider.equals("LocalLLM")
+                    e.provider.equals("llama.cpp") || e.provider.equals("LocalLLM")
                             || e.provider.equals("Ollama") || e.provider.equals("LM Studio")
                             || e.provider.equals(ApiClient.HF_GEMMA));
         }

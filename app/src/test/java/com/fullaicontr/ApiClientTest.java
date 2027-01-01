@@ -93,8 +93,9 @@ public class ApiClientTest {
         assertEquals("gradio", hf.type);
         assertFalse(hf.needsKey);
         assertTrue(hf.baseUrl.endsWith(".hf.space"));
-        assertTrue(hf.freeInfo.toLowerCase(Locale.GERMAN).contains("anonym"));
-        assertTrue(hf.freeInfo.toLowerCase(Locale.GERMAN).contains("unzensiert"));   // steuert die Fallback-Reihenfolge bei Uncensored
+        assertTrue("HF ZeroGPU muss den unangemeldeten Free-Zugang dokumentieren",
+                hf.freeInfo.toLowerCase(Locale.GERMAN).contains("unangemeldet"));
+        assertTrue("HF-Modell muss als unzensiert gekennzeichnet sein", hf.model.toLowerCase(Locale.ROOT).contains("uncensored"));   // steuert die Fallback-Reihenfolge bei Uncensored
         // optionaler HF-Token -> Key-Link muss vorhanden sein, damit der Dialog ihn anbieten kann
         assertTrue(hf.keyUrl.contains("huggingface.co/settings/tokens"));
     }
@@ -127,7 +128,8 @@ public class ApiClientTest {
     @Test public void noKeyHintNamesAnonymousAlternative() {
         assertTrue(ApiClient.noKeyHint("NoFilter").toLowerCase(Locale.GERMAN).contains("kein anonymer"));
         assertTrue(ApiClient.noKeyHint("NoFilter").contains(ApiClient.HF_GEMMA));
-        assertTrue(ApiClient.noKeyHint("Uncensored.ai").contains("email:passwort"));
+        assertTrue(ApiClient.noKeyHint("Uncensored.ai").contains("API-Zugang ist Pro-pflichtig"));
+        assertTrue(ApiClient.noKeyHint("Uncensored.ai").contains(ApiClient.HF_GEMMA));
         assertTrue(ApiClient.noKeyHint("Groq").contains("console.groq.com"));
     }
 
@@ -152,6 +154,27 @@ public class ApiClientTest {
         }
     }
 
+    @Test public void legacyPollinationsSettingsAreMigrated() {
+        assertEquals("https://gen.pollinations.ai/v1",
+                ApiClient.migrateProviderUrl("Pollinations", "https://text.pollinations.ai/openai"));
+        assertEquals("openai/gpt-oss-20b",
+                ApiClient.migrateProviderModel("Pollinations", "openai-fast"));
+        assertEquals("https://example.test/v1",
+                ApiClient.migrateProviderUrl("MyCustomProvider", "https://example.test/v1"));
+    }
+
+    @Test public void llamaCppIsAnOpenAiCompatibleLocalRuntime() {
+        ProviderInfo llama = ApiClient.getBuiltin("llama.cpp");
+        assertNotNull(llama);
+        assertEquals("openai", llama.type);
+        assertFalse(llama.needsKey);
+        assertTrue(ApiClient.isLocalRuntimeProvider("llama.cpp"));
+        assertTrue(ApiClient.isLocalRuntimeProvider("Ollama"));
+        assertFalse(ApiClient.isLocalRuntimeProvider("Pollinations"));
+        assertFalse(ApiClient.shouldRotateIpForProvider("Groq"));
+        assertTrue(ApiClient.shouldRotateIpForProvider("MyCustomEndpoint"));
+    }
+
     @Test public void protocolTypesAreConsistent() {
         assertEquals("openai", ApiClient.getBuiltin("OpenRouter").type);
         assertEquals("gemini", ApiClient.getBuiltin("Google").type);
@@ -159,18 +182,17 @@ public class ApiClientTest {
         assertEquals("anthropic", ApiClient.getBuiltin("Anthropic").type);
         assertEquals("local", ApiClient.getBuiltin("LocalLLM").type);
         assertEquals("uai", ApiClient.getBuiltin("Uncensored.ai").type);
-        assertFalse(ApiClient.getBuiltin("Pollinations").needsKey);
+        assertTrue(ApiClient.getBuiltin("Pollinations").needsKey);
         assertFalse(ApiClient.getBuiltin("LocalLLM").needsKey);
         assertEquals("email:passwort", ApiClient.getBuiltin("Uncensored.ai").keyHint);
     }
 
     @Test public void freeProvidersAreMarkedFree() {
-        for (String p : new String[]{"Pollinations", "OpenRouter", "Groq", "GitHub Models", "NVIDIA NIM", "HuggingFace",
-                "SambaNova", "Z.ai", "DashScope", "ModelScope", "SiliconFlow", "Chutes", "Glama", "Synthetic",
-                "Inference.net", "Venice AI", "Featherless", "ElectronHub", "NagaAI", "Cerebras", "Mistral", "Cohere", "Scaleway"}) {
+        for (String p : new String[]{"Pollinations", "OpenRouter", "Groq", "NVIDIA NIM", "Z.ai",
+                "ModelScope", "SiliconFlow", "ElectronHub", "NagaAI", "Cohere", "Scaleway"}) {
             ProviderInfo b = ApiClient.getBuiltin(p);
             assertNotNull(p, b);
-            assertTrue(p + ": freeInfo sollte 'Gratis' enthalten: " + b.freeInfo, b.freeInfo.toLowerCase(Locale.GERMAN).contains("gratis"));
+            assertTrue(p + ": Tarif-/Limit-Hinweis fehlt", b.freeInfo != null && !b.freeInfo.trim().isEmpty());
         }
     }
 

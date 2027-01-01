@@ -160,11 +160,11 @@ public class SettingsActivity extends AppCompatActivity {
         // ============ Abschnitt 1: Agent & Routen ============
         sectionHeader("Agent & Routen", "agent routen multi-route budget rollen prompts subagent reviewer gate auto-approve freigabe kompression clean vordergrund billig gratis unbegrenzt");
         autoRouteCheck = new CheckBox(this);
-        autoRouteCheck.setText("Multi-Route: bei Limit/Quota automatisch über andere Modelle/Provider weitermachen (inkl. IP-Wechsel)");
+        autoRouteCheck.setText("Multi-Route: bei Fehlern/Quota automatisch über andere Modelle/Provider weitermachen (Retry-After beachten)");
         autoRouteCheck.setChecked(prefs.isAutoRoute());
         row("multi-route limit quota ip wechsel weitermachen").addView(autoRouteCheck);
         routeUnlimitedCheck = new CheckBox(this);
-        routeUnlimitedCheck.setText("Unbegrenzt: nach erschöpften Routen weiter in Runden (15 s Pause) bis Erfolg oder Stop");
+        routeUnlimitedCheck.setText("Großer Modellpool: alle Free-/Key-Routen ohne Provider-Dedupe; maximal 3 Durchläufe (15 s Pause)");
         routeUnlimitedCheck.setChecked(prefs.isRouteUnlimited());
         row("unbegrenzt routen runden pause erfolg stop").addView(routeUnlimitedCheck);
         autoApproveCheck = new CheckBox(this);
@@ -184,7 +184,7 @@ public class SettingsActivity extends AppCompatActivity {
         budgetMaxInput = numberInput(String.valueOf(prefs.getBudgetMaxPerProvider()));
         budgetRow.addView(budgetMaxInput);
         freeOnlyCheck = new CheckBox(this);
-        freeOnlyCheck.setText("Billig-Modus: nur keyless/Gratis-Routen");
+        freeOnlyCheck.setText("Billig-Modus: nur kostenlose API-Tarife und lokale Modelle (Key-Free-Tiers erlaubt)");
         freeOnlyCheck.setChecked(prefs.isBudgetFreeOnly());
         row("billig modus keyless gratis routen").addView(freeOnlyCheck);
         reviewGateCheck = new CheckBox(this);
@@ -312,7 +312,7 @@ public class SettingsActivity extends AppCompatActivity {
         fallbackCheck.setChecked(prefs.getFallbackEnabled());
         row("fallback ausweichen fehler fehlender key provider fehlerursache").addView(fallbackCheck);
         ipRotateCheck = new CheckBox(this);
-        ipRotateCheck.setText("Automatischer IP-Wechsel bei aufgebrauchten Anfragen pro IP (direkt ↔ Tor/Orbot ↔ eigene Proxys)");
+        ipRotateCheck.setText("IP-Wechsel nur für benutzerdefinierte IP-limitierte Provider (nicht für Account-Quoten)");
         ipRotateCheck.setChecked(prefs.isIpAutoRotate());
         row("ip wechsel rotation anfragen tor orbot proxies").addView(ipRotateCheck);
         LinearLayout proxiesRow = row("eigene rotations proxies kommagetrennt host port typ");
@@ -730,7 +730,7 @@ public class SettingsActivity extends AppCompatActivity {
         lay.setPadding(pad, pad, pad, pad);
         TextView log = new TextView(this);
         log.setTextSize(12);
-        log.setText("Speichere Manifest (" + fProviders.size() + " Provider + Modelle) …\nHinweis: echte Mini-Anfragen (keyless brauchen 45 s Abstand).\n");
+        log.setText("Speichere Manifest (" + fProviders.size() + " Provider + Modelle) …\nHinweis: echte Mini-Anfragen; Provider-Limits/Retry-After werden beachtet.\n");
         ScrollView sc = new ScrollView(this);
         sc.addView(lay);
         lay.addView(log);

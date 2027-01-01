@@ -17,7 +17,7 @@ public class AgentRoutesTest {
 
     private static final ModelCatalog.ModelEntry USER_PICK = m("GPT-4o", "OpenAI", true, false, "Chat");
     private static final ModelCatalog.ModelEntry HF_ANON = m("Gemma 4 31B Unzensiert (HF Space, ANONYM)", "Gemma 4 Unzensiert (HF Space)", false, true, "Uncensored");
-    private static final ModelCatalog.ModelEntry POLLINATIONS = m("Pollinations openai-fast", "Pollinations", false, true, "Chat");
+    private static final ModelCatalog.ModelEntry POLLINATIONS = m("Pollinations GPT-OSS 20B", "Pollinations", true, true, "Chat");
     private static final ModelCatalog.ModelEntry OPENROUTER_FREE = m("DeepSeek R1 :free", "OpenRouter", true, true, "Reasoning");
     private static final ModelCatalog.ModelEntry GROQ_FREE = m("Llama 3.3 70B", "Groq", true, true, "Chat");
     private static final ModelCatalog.ModelEntry PAID_NO_KEY = m("Cydonia 24B", "OpenRouter2", true, false, "Uncensored");
@@ -27,10 +27,14 @@ public class AgentRoutesTest {
         return new ArrayList<>(Arrays.asList(USER_PICK, HF_ANON, POLLINATIONS, OPENROUTER_FREE, GROQ_FREE, PAID_NO_KEY, IMAGE));
     }
 
+    @Test public void routeRoundsHaveHardMaximumOfThree() {
+        assertEquals(3, AgentRoutes.MAX_AGENT_ROUTE_ROUNDS);
+    }
+
     @Test public void userPickFirstThenKeylessThenFreeWithKey() {
-        Set<String> withKey = new HashSet<>(Arrays.asList("OpenRouter", "Groq"));
+        Set<String> withKey = new HashSet<>(Arrays.asList("Pollinations", "OpenRouter", "Groq"));
         List<ModelCatalog.ModelEntry> c = AgentRoutes.candidates(USER_PICK, catalog(), withKey::contains);
-        // Reihenfolge: Nutzer-Wahl, keyless (Katalog-Reihenfolge), free mit Key
+        // Reihenfolge: Nutzer-Wahl, echte keyless (HF-Space), Free-Modelle mit Key
         assertEquals(USER_PICK, c.get(0));
         assertEquals(HF_ANON, c.get(1));
         assertEquals(POLLINATIONS, c.get(2));
@@ -41,8 +45,8 @@ public class AgentRoutesTest {
 
     @Test public void paidWithoutKeyIsExcluded() {
         List<ModelCatalog.ModelEntry> c = AgentRoutes.candidates(null, catalog(), p -> false);
-        // keyless only: HF_ANON + POLLINATIONS (OpenAI-Image ausgeschlossen, PAID_NO_KEY kein Key)
-        assertEquals(Arrays.asList(HF_ANON, POLLINATIONS), c);
+        // Ohne Key bleibt nur der öffentliche HF-Space verfügbar.
+        assertEquals(Arrays.asList(HF_ANON), c);
     }
 
     @Test public void imageCategoryNeverRouted() {
@@ -63,7 +67,7 @@ public class AgentRoutesTest {
 
     @Test public void nullCurrentIsFine() {
         List<ModelCatalog.ModelEntry> c = AgentRoutes.candidates(null, catalog(), p -> false);
-        assertEquals(2, c.size());
+        assertEquals(1, c.size());
     }
 
     // ---------- candidatesAll (∞-Modus: Modell-Pool ohne Provider-Dedupe) ----------
@@ -84,7 +88,7 @@ public class AgentRoutesTest {
 
     @Test public void candidatesAllStillNoPaidWithoutKeyAndNoImage() {
         List<ModelCatalog.ModelEntry> c = AgentRoutes.candidatesAll(null, catalog(), p -> false);
-        assertEquals(Arrays.asList(HF_ANON, POLLINATIONS), c);
+        assertEquals(Arrays.asList(HF_ANON), c);
     }
 
     // ---------- reorderByQuality (ROADMAP K5: Qualitäts-informiertes Routing) ----------
@@ -126,12 +130,12 @@ public class AgentRoutesTest {
 
     // ---------- testedFreeFirst (Start immer mit getestetem Gratis-Anbieter) ----------
 
-    @Test public void testedFreeFirstStartsWithPollinationsThenKeylessThenFree() {
-        Set<String> withKey = new HashSet<>(Arrays.asList("OpenRouter", "Groq"));
+    @Test public void testedFreeFirstStartsWithAnonymousHfThenKeyedPollinationsThenFree() {
+        Set<String> withKey = new HashSet<>(Arrays.asList("Pollinations", "OpenRouter", "Groq"));
         Set<String> tested = new HashSet<>(Arrays.asList("Groq"));
         List<ModelCatalog.ModelEntry> c = AgentRoutes.testedFreeFirst(catalog(), withKey::contains, tested);
         assertEquals("Gemma 4 Unzensiert (HF Space)", c.get(0).provider);            // Route 1: ungefiltert + anonym
-        assertEquals("Pollinations", c.get(1).provider);            // Route 2: live getestet
+        assertEquals("Pollinations", c.get(1).provider);            // Route 2: nur mit API-Key und berechtigtem Saldo
         assertEquals("Groq", c.get(2).provider);                    // Route 3: getesteter Free-Tier
         assertEquals("OpenRouter", c.get(3).provider);              // Route 4: ungetesteter Free-Tier
         assertEquals(4, c.size());                                  // kein Paid/OpenAI
@@ -145,7 +149,7 @@ public class AgentRoutesTest {
 
     @Test public void testedFreeFirstWithoutKeyOrTestsStillOrdersKeylessFirst() {
         List<ModelCatalog.ModelEntry> c = AgentRoutes.testedFreeFirst(catalog(), p -> true, new HashSet<>());
-        // ungefiltert-anonym zuerst (Gemma), dann Pollinations, dann free-mit-Key
+        // anonymer HF-Space zuerst, danach Pollinations mit Key und weitere Free-Modelle
         assertEquals("Gemma 4 Unzensiert (HF Space)", c.get(0).provider);
         assertEquals("Pollinations", c.get(1).provider);
         assertTrue(c.get(2).provider.equals("OpenRouter") || c.get(2).provider.equals("Groq"));

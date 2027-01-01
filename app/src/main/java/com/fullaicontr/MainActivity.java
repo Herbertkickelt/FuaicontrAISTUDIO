@@ -676,7 +676,7 @@ public class MainActivity extends AppCompatActivity {
     private void refreshModels(String filterType) {
         currentModels = new ArrayList<>(ModelCatalog.getByFilterType(filterType));
         for (CustomProvider cp : prefs.getCustomProviders()) {
-            boolean keyless = "local".equals(cp.type) || cp.baseUrl.contains("text.pollinations.ai");
+            boolean keyless = "local".equals(cp.type);
             currentModels.add(new ModelCatalog.ModelEntry(cp.name, cp.name, cp.model, "Custom", filterType, "Eigener Provider", !keyless, keyless, cp.baseUrl));
         }
         // Modell-Filter (An/Aus in den Einstellungen, AND-Logik): z. B. Filterlos+Anonym -> nur der
@@ -733,7 +733,7 @@ public class MainActivity extends AppCompatActivity {
                     + (entry.free ? ", kostenlos markiert" : "") + ". Tippen, um ein anderes Modell zu wählen.");
         }
         updateStatusLine();
-        // FIX: Key-Hinweis nur, wenn der Provider wirklich einen Key braucht (Pollinations/LocalLLM nie).
+        // Key-Hinweis nur anzeigen, wenn der ausgewählte Provider wirklich einen Key benötigt.
         // Kein Persistieren von URL/Modell mehr hier - der Eintrag wird direkt an ApiClient uebergeben.
         if (ApiClient.needsKey(entry.provider, prefs) && ApiClient.keyFor(entry.provider, prefs).isEmpty()) {
             Toast.makeText(this, "ℹ️ " + ApiClient.noKeyHint(entry.provider), Toast.LENGTH_LONG).show();
@@ -785,11 +785,11 @@ public class MainActivity extends AppCompatActivity {
         autoRouteCheck.setChecked(prefs.isAutoRoute());
         c1.addView(autoRouteCheck);
         CheckBox routeUnlimitedCheck = new CheckBox(this);
-        routeUnlimitedCheck.setText("Unbegrenzt: nach erschöpften Routen weiter in Runden (15 s Pause) bis Erfolg oder Stop");
+        routeUnlimitedCheck.setText("Modellpool: bis zu 3 vollständige Durchläufe (15 s Pause zwischen den Durchläufen)");
         routeUnlimitedCheck.setChecked(prefs.isRouteUnlimited());
         c1.addView(routeUnlimitedCheck);
         CheckBox startFreeCheck = new CheckBox(this);
-        startFreeCheck.setText("Immer mit getestetem Gratis-Anbieter starten (Pollinations → HF-Space → Free-Tier; Nutzer-Wahl rückt ans Ende)");
+        startFreeCheck.setText("Immer mit verfügbarem Gratis-Anbieter starten (HF-Space → Pollinations mit Key → Free-Tier)");
         startFreeCheck.setChecked(prefs.isStartFreeTested());
         c1.addView(startFreeCheck);
         CheckBox autoApproveCheck = new CheckBox(this);
@@ -808,7 +808,7 @@ public class MainActivity extends AppCompatActivity {
         EditText budgetMaxInput = numberInput(String.valueOf(prefs.getBudgetMaxPerProvider()));
         c1.addView(budgetMaxInput);
         CheckBox freeOnlyCheck = new CheckBox(this);
-        freeOnlyCheck.setText("Billig-Modus: nur keyless/Gratis-Routen");
+        freeOnlyCheck.setText("Billig-Modus: nur kostenlose API-Tarife (auch Free-Tier mit Key) und lokale Modelle");
         freeOnlyCheck.setChecked(prefs.isBudgetFreeOnly());
         c1.addView(freeOnlyCheck);
         CheckBox refusalCheck = new CheckBox(this);
@@ -838,7 +838,7 @@ public class MainActivity extends AppCompatActivity {
         filterTitle.setTextSize(12);
         c2.addView(filterTitle);
         CheckBox fPaidCheck = new CheckBox(this); fPaidCheck.setText("Kostenpflichtig"); fPaidCheck.setChecked(prefs.getModelFilterPaid()); c2.addView(fPaidCheck);
-        CheckBox fFreeCheck = new CheckBox(this); fFreeCheck.setText("Kostenlos (Gratis-Tier / keyless)"); fFreeCheck.setChecked(prefs.getModelFilterFree()); c2.addView(fFreeCheck);
+        CheckBox fFreeCheck = new CheckBox(this); fFreeCheck.setText("Kostenlos (API-Free-Tier / lokal / keyless)"); fFreeCheck.setChecked(prefs.getModelFilterFree()); c2.addView(fFreeCheck);
         CheckBox fAnonymCheck = new CheckBox(this); fAnonymCheck.setText("Anonym (ohne Key/Registrierung, HF-Space)"); fAnonymCheck.setChecked(prefs.getModelFilterAnonym()); c2.addView(fAnonymCheck);
         CheckBox fFilterlessCheck = new CheckBox(this); fFilterlessCheck.setText("Filterlos (No Filter)"); fFilterlessCheck.setChecked(prefs.getModelFilterFilterless()); c2.addView(fFilterlessCheck);
         CheckBox fUncensoredCheck = new CheckBox(this); fUncensoredCheck.setText("Unzensiert (Kategorie Uncensored)"); fUncensoredCheck.setChecked(prefs.getModelFilterUncensored()); c2.addView(fUncensoredCheck);
@@ -893,7 +893,7 @@ public class MainActivity extends AppCompatActivity {
         fallbackCheck.setChecked(prefs.getFallbackEnabled());
         c4.addView(fallbackCheck);
         CheckBox ipRotateCheck = new CheckBox(this);
-        ipRotateCheck.setText("Automatischer IP-Wechsel bei aufgebrauchten Anfragen pro IP (direkt ↔ Tor/Orbot ↔ eigene Proxys)");
+        ipRotateCheck.setText("IP-Wechsel nur für benutzerdefinierte IP-limitierte Provider (nicht für Account-Quoten)");
         ipRotateCheck.setChecked(prefs.isIpAutoRotate());
         c4.addView(ipRotateCheck);
         c4.addView(label("Eigene Rotations-Proxys (kommagetrennt, host:port:typ):"));
@@ -1393,7 +1393,7 @@ public class MainActivity extends AppCompatActivity {
         lay.setPadding(pad, pad, pad, pad);
         TextView log = new TextView(this);
         log.setTextSize(12);
-        log.setText("Speichere Manifest (" + fProviders.size() + " Provider + Modelle) …\nHinweis: echte Mini-Anfragen (keyless brauchen 45 s Abstand).\n");
+        log.setText("Speichere Manifest (" + fProviders.size() + " Provider + Modelle) …\nHinweis: echte Mini-Anfragen (Provider-Limits beachten).\n");
         ScrollView sc = new ScrollView(this);
         sc.addView(lay);
         lay.addView(log);
@@ -1988,14 +1988,14 @@ public class MainActivity extends AppCompatActivity {
         currentThread = new Thread(() -> {
             // @-Mentions im Agent-Pfad (Worker-Thread, Datei-I/O blockiert nicht das UI)
             final String fUser = safeExpand(userText, ws);
-            // ---- Multi-Route-Kandidaten: ∞-Modus = Modell-Pool (kein Dedupe), sonst Provider-Wechsel ----
+            // ---- Multi-Route-Kandidaten: Modell-Pool oder Provider-Wechsel; stets maximal 3 Durchläufe ----
             List<ModelCatalog.ModelEntry> cands;
             java.util.Set<String> testedOk = ProviderTester.parseOkMap(prefs.getTestResults())
                     .entrySet().stream().filter(Map.Entry::getValue)
                     .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
             if (prefs.isStartFreeTested()) {
                 // Nutzeranforderung: IMMER mit einem getesteten Gratis-Anbieter starten
-                // (Pollinations → HF-Space → positiv getestete Free-Tier → Free-Tier)
+                // (anonymer HF-Space → Pollinations mit Key → getestete Free-Tier)
                 cands = AgentRoutes.testedFreeFirst(ModelCatalog.getAll(),
                         p -> !ApiClient.keyFor(p, prefs).isEmpty(), testedOk);
                 if (prefs.isRouteUnlimited()) {
@@ -2021,25 +2021,33 @@ public class MainActivity extends AppCompatActivity {
             java.util.Map<String, Integer> qScores = new QualityTracker(prefs.getQualityState()).scores();
             if (!qScores.isEmpty()) cands = AgentRoutes.reorderByQuality(cands, qScores);
             final List<ModelCatalog.ModelEntry> routes = cands;
-            int maxRounds = prefs.isRouteUnlimited() ? Integer.MAX_VALUE : 3;
+            int maxRounds = AgentRoutes.MAX_AGENT_ROUTE_ROUNDS; // Sicherheitsgrenze, auch im großen Modellpool.
 
             String finalText = null, failLog = "";
             Engine winEngine = null;
             ModelCatalog.ModelEntry winner = null;
             int winTools = 0, winIters = 0;
-            boolean cooldownDone = false;   // Cooldown-Route (z.B. Pollinations 45 s) max. 1x pro Lauf
+            boolean cooldownDone = false;   // Provider-Cooldown aus Retry-After maximal 1x pro Lauf
+            java.util.Set<String> quotaBlocked = new java.util.HashSet<>();
             boolean refusalSeen = false;    // 🚫 Inhalts-Ablehnung trat auf → Runden-Neustart sortiert ungefilterte zuerst
 
             outer:
             for (int round = 1; round <= maxRounds; round++) {
                 for (int i = 0; i < cands.size(); i++) {
                     ModelCatalog.ModelEntry c = cands.get(i);
-                    if (AgentLoop.CANCELLED || gen != currentRequestGen) return;   // Stop wurde bereits im UI bedient
-                    // LocalLLM nur anlaufen lassen, wenn der llama.cpp-Server auch läuft
-                    if ("LocalLLM".equals(c.provider) && !ApiClient.isLocalLlmUp()) { failLog += "LocalLLM: Server aus · "; continue; }
+                    if (AgentLoop.CANCELLED || gen != currentRequestGen) return;
+                    if (quotaBlocked.contains(c.provider)) continue; // keine Wiederholungen eines erschöpften Provider-Kontingents   // Stop wurde bereits im UI bedient
+                    // Lokale Provider nur versuchen, wenn genau deren konfigurierter Endpoint erreichbar ist.
+                    if (ApiClient.isLocalRuntimeProvider(c.provider)
+                            && !ApiClient.isLocalRuntimeUp(c.provider, prefs)) {
+                        quotaBlocked.add(c.provider);
+                        failLog += c.provider + ": lokaler Server aus · ";
+                        continue;
+                    }
                     // 💰 Billig-Modus + Budget-Limit pro Provider/Tag
                     if (prefs.isBudgetFreeOnly() && !c.free) continue;
                     if (!budget.allows(c.provider, prefs.getBudgetMaxPerProvider())) {
+                        quotaBlocked.add(c.provider);
                         final String hint = "Budget: " + c.provider + " erschöpft (" + budget.count(c.provider)
                                 + "/" + prefs.getBudgetMaxPerProvider() + " heute) – Route übersprungen";
                         runIfAlive(() -> { if (!stale(gen)) addSystemMessage(hint); });
@@ -2071,8 +2079,22 @@ public class MainActivity extends AppCompatActivity {
                     if (r.startsWith("__ERR__")) {
                         String err = r.length() > 7 ? r.substring(7) : "unbekannt";
                         failLog += c.provider + ": " + cut60(err) + " · ";
-                        // Quota/429 auch im Fehlerfall -> IP wechseln, bevor der nächste Kandidat kommt
-                        if (IpRotator.isQuotaSignal(err)) ApiClient.rotateIp(prefs);
+                        if (IpRotator.isQuotaSignal(err)) {
+                            if (prefs.isIpAutoRotate() && ApiClient.shouldRotateIpForProvider(c.provider))
+                                ApiClient.rotateIp(prefs);
+                            int waitS = IpRotator.waitSeconds(err);
+                            if (!cooldownDone && waitS > 0 && !AgentLoop.CANCELLED) {
+                                cooldownDone = true;
+                                final int secs = Math.min(waitS, 120);
+                                runOnUiThread(() -> { if (!stale(gen)) addSystemMessage("⏳ " + c.provider + " limitiert – Retry-After " + secs + " s, dann ein erneuter Versuch"); });
+                                for (int w = 0; w < secs * 2 && !AgentLoop.CANCELLED && gen == currentRequestGen; w++) {
+                                    try { Thread.sleep(500); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break outer; }
+                                }
+                                i--;
+                            } else {
+                                quotaBlocked.add(c.provider);
+                            }
+                        }
                         // Grund sichtbar (auch Clean-View): Warum die Route sprang
                         final String why = "⚠️ Route " + c.provider + ": " + cut60(err);
                         runIfAlive(() -> { if (!stale(gen)) { statusLine.setText(why); if (!prefs.isCleanView()) addSystemMessage(why); } });
@@ -2093,24 +2115,26 @@ public class MainActivity extends AppCompatActivity {
                     }
                     if (IpRotator.isQuotaSignal(r)) {
                         failLog += c.provider + ": limitiert · ";
-                        String d = ApiClient.rotateIp(prefs);
-                        // 🔍 Token-Diagnose: Wurde der hinterlegte Key gesendet? (HF FREE-Token hat trotzdem kleines ZeroGPU-Kontingent)
+                        String d = (prefs.isIpAutoRotate() && ApiClient.shouldRotateIpForProvider(c.provider))
+                                ? ApiClient.rotateIp(prefs) : null;
                         boolean hasTok = !ApiClient.keyFor(c.provider, prefs).isEmpty();
-                        final String whyQ = "🚦 " + c.provider + " limitiert" + (hasTok ? " (MIT Token — Free-Token hat trotzdem kleines Kontingent; Pro-Token nötig)" : " (OHNE Token — Token hinterlegen!)")
+                        final String whyQ = "🚦 " + c.provider + " limitiert"
+                                + (hasTok ? " (API-Key vorhanden; Quota trotzdem erreicht)" : " (ohne API-Key)")
                                 + " → nächste Route" + (d != null ? " · IP: " + d : "");
                         runIfAlive(() -> { if (!stale(gen)) { statusLine.setText(whyQ); if (!prefs.isCleanView()) addSystemMessage(whyQ); } });
-                        // Cooldown-Route: Server nennt Wartezeit (z.B. Pollinations "wait 41 seconds",
-                        // "every 45 seconds") -> kurz pausieren und GLEICHE Route erneut (∞ ohne Wechsel)
+                        // Cooldown-Route: Retry-After -> begrenzt pausieren und dieselbe Route höchstens einmal erneut versuchen.
                         int waitS = IpRotator.waitSeconds(r);
                         if (!cooldownDone && waitS > 0 && !AgentLoop.CANCELLED) {
                             cooldownDone = true;
                             final int secs = Math.min(waitS, 120);
-                            runOnUiThread(() -> { if (!stale(gen)) addSystemMessage("⏳ " + c.provider + " limitiert – Cooldown " + secs + " s, dann gleiche Route erneut"); });
-                            for (int s = 0; s < secs * 2 && !AgentLoop.CANCELLED && gen == currentRequestGen; s++) {
+                            runOnUiThread(() -> { if (!stale(gen)) addSystemMessage("⏳ " + c.provider + " limitiert – Retry-After " + secs + " s, dann ein erneuter Versuch"); });
+                            for (int w = 0; w < secs * 2 && !AgentLoop.CANCELLED && gen == currentRequestGen; w++) {
                                 try { Thread.sleep(500); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break outer; }
                             }
                             runOnUiThread(() -> { if (!stale(gen)) removeLastSystemMessage(); });
                             i--;
+                        } else {
+                            quotaBlocked.add(c.provider);
                         }
                         continue;
                     }
@@ -2118,14 +2142,25 @@ public class MainActivity extends AppCompatActivity {
                     winEngine = candEngine;   // 🔍 Reviewer-Gate nutzt die Gewinner-Engine
                     break outer;
                 }
-                // Runde erschöpft: im ∞-Modus pausieren und erneut (Stop bricht ab)
+                // Runde erschöpft: bei aktiviertem Modellpool maximal bis Runde 3 fortsetzen (Stop bricht ab)
                 if (refusalSeen && round < maxRounds) {
                     cands = AgentRoutes.prioritizeUncensored(cands);
                     final int nextRound = round + 1;
                     runIfAlive(() -> { if (!stale(gen)) statusLine.setText("🚫 Inhalts-Ablehnungen — ungefilterte Anbieter zuerst (Runde " + nextRound + ")"); });
                 }
+                boolean hasRemainingRoute = false;
+                for (ModelCatalog.ModelEntry candidate : cands) {
+                    if (quotaBlocked.contains(candidate.provider)) continue;
+                    if (prefs.isBudgetFreeOnly() && !candidate.free) continue;
+                    if (!budget.allows(candidate.provider, prefs.getBudgetMaxPerProvider())) continue;
+                    if (ApiClient.isLocalRuntimeProvider(candidate.provider)
+                            && !ApiClient.isLocalRuntimeUp(candidate.provider, prefs)) continue;
+                    hasRemainingRoute = true;
+                    break;
+                }
+                if (!hasRemainingRoute) break;
                 if (round < maxRounds && prefs.isRouteUnlimited() && !AgentLoop.CANCELLED) {
-                    final String wait = "♻️ Alle " + routes.size() + " Routen limitiert – warte 15 s, dann Runde " + (round + 1) + " (∞-Modus · IP-Wechsel aktiv · Stop beendet)";
+                    final String wait = "♻️ " + routes.size() + " Routen geprüft – warte 15 s, dann Runde " + (round + 1) + "/3 (Stop beendet)";
                     runOnUiThread(() -> { if (!stale(gen)) { removeLastSystemMessage(); addSystemMessage(wait); } });
                     for (int s = 0; s < 30 && !AgentLoop.CANCELLED && gen == currentRequestGen; s++) {
                         try { Thread.sleep(500); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break outer; }
@@ -2157,7 +2192,7 @@ public class MainActivity extends AppCompatActivity {
                 removeLastSystemMessage();
                 long ms = System.currentTimeMillis() - start;
                 if (fFinal == null) {
-                    String msg = "❌ " + (prefs.isRouteUnlimited() ? "∞-Modus abgebrochen – " : "")
+                    String msg = "❌ " + (prefs.isRouteUnlimited() ? "Mehrfach-Routing beendet – " : "")
                             + "keine Route erfolgreich (" + routes.size() + " Provider × " + maxRounds + " Runde(n))"
                             + (fFailLog.isEmpty() ? "" : "\n" + fFailLog)
                             + "\n🌐 Tipp: Tor/Orbot starten oder eigene Rotations-Proxys in ⚙️ Einstellungen hinterlegen";

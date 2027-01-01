@@ -264,7 +264,7 @@ public class Prefs {
     public boolean isAutoRoute() { return sp.getBoolean("agent_auto_route", true); }
     public void setAutoRoute(boolean v) { sp.edit().putBoolean("agent_auto_route", v).apply(); }
 
-    /** ∞-Modus: nach erschöpften Routen weiter in Runden (mit Pause) bis Erfolg oder Stop (default false). */
+    /** Mehrfach-Routing: erweitert den Modellpool; die Ausführung ist sicher auf 3 Durchläufe begrenzt (default false). */
     public boolean isRouteUnlimited() { return sp.getBoolean("agent_route_unlimited", false); }
     public void setRouteUnlimited(boolean v) { sp.edit().putBoolean("agent_route_unlimited", v).apply(); }
 
@@ -282,11 +282,11 @@ public class Prefs {
     public boolean isRefusalBypass() { return sp.getBoolean("refusal_bypass", true); }
     public void setRefusalBypass(boolean v) { sp.edit().putBoolean("refusal_bypass", v).apply(); }
 
-    /** Starte immer mit einem getesteten Gratis-Anbieter (Pollinations zuerst) statt Nutzer-Wahl (default true). */
+    /** Starte immer mit einem getesteten Gratis-Anbieter (HF-Space zuerst, Pollinations nur mit Key) statt Nutzer-Wahl (default true). */
     public boolean isStartFreeTested() { return sp.getBoolean("start_free_tested", true); }
     public void setStartFreeTested(boolean v) { sp.edit().putBoolean("start_free_tested", v).apply(); }
 
-    /** Billig-Modus: nur keyless/Gratis-Modelle als Routen (kein Key-Provider) (default false). */
+    /** Billig-Modus: nur kostenlose API-Modelle und lokale/keyless Runtimes (Key-Free-Tiers sind erlaubt) (default false). */
     public boolean isBudgetFreeOnly() { return sp.getBoolean("budget_free_only", false); }
     public void setBudgetFreeOnly(boolean v) { sp.edit().putBoolean("budget_free_only", v).apply(); }
 
