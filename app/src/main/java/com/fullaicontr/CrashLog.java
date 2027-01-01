@@ -63,6 +63,22 @@ public final class CrashLog {
         } catch (Exception e) { return null; }
     }
 
+    public static String diagnosticReport(Context ctx) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("FullAiContr Diagnosebericht\n");
+        sb.append("Paket: ").append(ctx.getPackageName()).append('\n');
+        sb.append("Android: ").append(android.os.Build.VERSION.RELEASE)
+          .append(" (SDK ").append(android.os.Build.VERSION.SDK_INT).append(")\n");
+        sb.append("Gerät: ").append(android.os.Build.MANUFACTURER)
+          .append(" ").append(android.os.Build.MODEL).append('\n');
+        sb.append("App-Version: ").append(appVersion(ctx)).append('\n');
+
+        String crash = last(ctx);
+        sb.append("\n--- Letzter Crash ---\n");
+        sb.append(crash == null ? "Kein Crash-Log vorhanden." : crash);
+        return sb.toString();
+    }
+
     public static void clear(Context ctx) {
         try { file(ctx).delete(); } catch (Exception ignored) { }
     }

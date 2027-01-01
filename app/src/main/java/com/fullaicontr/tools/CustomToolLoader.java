@@ -124,8 +124,7 @@ public class CustomToolLoader {
         for (PluginManifest p : plugins) {
             if (p.contextHook.isEmpty()) continue;
             if (sb.length() + p.contextHook.length() > 2500) break;
-            if (sb.length() > 0) sb.append("
-");
+            if (sb.length() > 0) sb.append("\n");
             sb.append("[Plugin ").append(p.name).append("] ").append(p.contextHook);
         }
         return sb.toString();

@@ -25,7 +25,7 @@ public class EditorQuickInfoTest {
 
     @Test public void resolvesHoverDocumentationAcrossWorkspaceFilesAndReturnsDefinitionLocation() throws Exception {
         java.io.File dir = java.nio.file.Files.createTempDirectory("qi-ws").toFile();
-        Workspace ws = Workspace.openDirect(dir);
+        Workspace ws = new Workspace(dir);
         ws.writeFile(ws.resolve("src/Helper.java"),
                 "public class Helper {\n    /** Formats a greeting. */\n    public static String greetUser(String name) {\n        return name;\n    }\n}\n");
         String caller = "public class Main {\n    String out = Helper.greetUser(\"Ada\");\n}\n";

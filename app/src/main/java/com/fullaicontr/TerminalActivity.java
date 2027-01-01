@@ -192,7 +192,6 @@ public class TerminalActivity extends AppCompatActivity {
                 appendLine("\n[Prozess abgebrochen]");
             } catch (Exception ignored) { }
         } else {
-            Toast.InputStreamToastIfNoProcess = null;
             Toast.makeText(this, "Kein aktiver Prozess", Toast.LENGTH_SHORT).show();
         }
     }

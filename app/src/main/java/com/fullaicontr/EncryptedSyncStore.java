@@ -1,6 +1,6 @@
 package com.fullaicontr;
 
-import android.util.Base64;
+import java.util.Base64;
 import java.nio.charset.StandardCharsets;
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
@@ -41,14 +41,14 @@ public final class EncryptedSyncStore {
         System.arraycopy(iv, 0, payload, salt.length, iv.length);
         System.arraycopy(cipherText, 0, payload, salt.length + iv.length, cipherText.length);
 
-        return Base64.encodeToString(payload, Base64.NO_WRAP);
+        return Base64.getEncoder().encodeToString(payload);
     }
 
     public static String decrypt(String base64Payload, String password) throws Exception {
         if (base64Payload == null || base64Payload.isEmpty()) return "";
         if (password == null || password.isEmpty()) throw new IllegalArgumentException("Passwort erforderlich");
 
-        byte[] payload = Base64.decode(base64Payload, Base64.NO_WRAP);
+        byte[] payload = Base64.getDecoder().decode(base64Payload);
         if (payload.length < SALT_LENGTH_BYTE + IV_LENGTH_BYTE + 1) {
             throw new IllegalArgumentException("Ungültiges Verschlüsselungsformat");
         }

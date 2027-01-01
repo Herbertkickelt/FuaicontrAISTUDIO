@@ -153,7 +153,7 @@ public final class ApprovalSandboxAudit {
             String url = args == null ? "" : args.optString("url", "").trim().toLowerCase(Locale.ROOT);
             if (!url.isEmpty() && !(url.startsWith("http://") || url.startsWith("https://"))) {
                 return new PolicyDecision(false, false, risk,
-                        "Sandbox-Schutz: Nur http:// und https:// sind in web_fetch erlaubt");
+                        "Sandbox-Schutz: Nur http/https (http:// und https://) sind in web_fetch erlaubt");
             }
         }
         boolean needsApproval = gated || isCustomTool || risk != RiskLevel.READ_ONLY;

@@ -24,10 +24,74 @@ final class EditorFormatting {
         JSONTokener tokener = new JSONTokener(text);
         Object value = tokener.nextValue();
         if (tokener.nextClean() != 0) throw new IllegalArgumentException("Trailing JSON content");
-        if (value instanceof JSONObject) return ((JSONObject) value).toString(2);
-        if (value instanceof JSONArray) return ((JSONArray) value).toString(2);
+        if (value instanceof JSONObject || value instanceof JSONArray) return prettyJson(value, 0);
         if (value instanceof String) return JSONObject.quote((String) value);
         return value.toString();
+    }
+
+
+    private static String prettyJson(Object value, int depth) {
+        if (value == null || value == JSONObject.NULL) return "null";
+
+        if (value instanceof String) {
+            return JSONObject.quote((String) value);
+        }
+
+        if (value instanceof Number || value instanceof Boolean) {
+            return value.toString();
+        }
+
+        String indent = jsonIndent(depth);
+        String childIndent = jsonIndent(depth + 1);
+
+        if (value instanceof JSONObject) {
+            JSONObject object = (JSONObject) value;
+            java.util.Iterator<String> keys = object.keys();
+
+            if (!keys.hasNext()) return "{}";
+
+            StringBuilder out = new StringBuilder("{\n");
+            boolean first = true;
+
+            while (keys.hasNext()) {
+                String key = keys.next();
+
+                if (!first) out.append(",\n");
+                first = false;
+
+                out.append(childIndent)
+                   .append(JSONObject.quote(key))
+                   .append(": ")
+                   .append(prettyJson(object.opt(key), depth + 1));
+            }
+
+            return out.append("\n").append(indent).append("}").toString();
+        }
+
+        if (value instanceof JSONArray) {
+            JSONArray array = (JSONArray) value;
+
+            if (array.length() == 0) return "[]";
+
+            StringBuilder out = new StringBuilder("[\n");
+
+            for (int i = 0; i < array.length(); i++) {
+                if (i > 0) out.append(",\n");
+
+                out.append(childIndent)
+                   .append(prettyJson(array.opt(i), depth + 1));
+            }
+
+            return out.append("\n").append(indent).append("]").toString();
+        }
+
+        return JSONObject.quote(String.valueOf(value));
+    }
+
+    private static String jsonIndent(int depth) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < depth * 2; i++) out.append(' ');
+        return out.toString();
     }
 
     static String formatXml(String source) throws Exception {

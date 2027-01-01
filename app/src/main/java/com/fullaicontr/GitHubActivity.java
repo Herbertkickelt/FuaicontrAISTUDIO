@@ -1315,6 +1315,10 @@ public class GitHubActivity extends AppCompatActivity {
         return iso.substring(0, 10) + " " + iso.substring(11, 16);
     }
 
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+
     private void promptCompareBranches(String ownerRepo) {
         String[] parts = GitHubApi.splitOwnerRepo(ownerRepo);
         if (parts == null) { toast("Ungültiges Repo"); return; }
@@ -1331,12 +1335,12 @@ public class GitHubActivity extends AppCompatActivity {
                     String head = refs[1].trim();
                     uiStatus("Vergleiche " + base + " mit " + head + " …");
                     net.execute(() -> {
-                        GitHubApi.GH<String> res = GitHubApi.compareBranches(
+                        GitHubApi.GH<GitHubApi.BranchComparison> res = GitHubApi.compareBranches(
                                 prefs.getGitHubToken(), parts[0], parts[1], base, head);
                         ui(() -> {
                             uiStatus("");
                             new AlertDialog.Builder(this).setTitle("Compare: " + base + " ... " + head)
-                                    .setMessage(res.isOk() ? res.data : "Fehler: " + res.error)
+                                    .setMessage(res.isOk() ? String.valueOf(res.data) : "Fehler: " + res.error)
                                     .setPositiveButton("OK", null).show();
                         });
                     });

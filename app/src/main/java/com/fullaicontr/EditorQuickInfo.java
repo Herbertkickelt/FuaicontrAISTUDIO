@@ -73,13 +73,27 @@ final class EditorQuickInfo {
         }
 
         if (ws != null) {
-            List<WorkspaceIdeTools.SymbolEntry> index = WorkspaceIdeTools.buildSymbolIndex(ws, 400);
-            for (WorkspaceIdeTools.SymbolEntry entry : index) {
-                if (name.equals(entry.name)) {
-                    String docText = readDocFromFile(ws, entry);
-                    String header = entry.path + ":" + entry.line + " (" + entry.kind + ")\n\n";
-                    return new LookupResult(name, header + docText, entry.path, entry.line);
+            try {
+                List<WorkspaceIdeTools.SymbolEntry> index =
+                        WorkspaceIdeTools.buildSymbolIndex(ws, 400);
+
+                for (WorkspaceIdeTools.SymbolEntry entry : index) {
+                    if (name.equals(entry.name)) {
+                        String docText = readDocFromFile(ws, entry);
+                        String header = entry.path + ":" + entry.line
+                                + " (" + entry.kind + ")\n\n";
+                        return new LookupResult(
+                                name, header + docText, entry.path, entry.line
+                        );
+                    }
                 }
+            } catch (java.io.IOException e) {
+                return new LookupResult(
+                        name,
+                        "Symbolindex konnte nicht gelesen werden: " + e.getMessage(),
+                        "",
+                        0
+                );
             }
         }
         return new LookupResult(name, "Symbol: " + name + "\nKeine Deklaration im Projekt gefunden.", "", 0);

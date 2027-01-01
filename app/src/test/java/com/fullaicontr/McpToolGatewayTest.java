@@ -9,7 +9,7 @@ import static org.junit.Assert.assertTrue;
 
 public class McpToolGatewayTest {
     @Test
-    public void buildsJsonRpcRequestsAndParsesToolsList() {
+    public void buildsJsonRpcRequestsAndParsesToolsList() throws Exception {
         String req = McpToolGateway.buildListToolsRequest(42L);
         assertTrue(req.contains("\"method\":\"tools/list\""));
         assertTrue(req.contains("\"id\":42"));

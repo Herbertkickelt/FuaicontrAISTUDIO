@@ -303,7 +303,21 @@ public class GitHubApi {
             JSONObject stats = o.optJSONObject("stats");
             int ta = stats == null ? 0 : stats.optInt("additions", 0);
             int td = stats == null ? 0 : stats.optInt("deletions", 0);
-            return new CommitDetail(sha, message, author, date, files, ta, td);
+            List<String> parents = new ArrayList<>();
+            JSONArray parentArray = o.optJSONArray("parents");
+            if (parentArray != null) {
+                for (int i = 0; i < parentArray.length(); i++) {
+                    JSONObject parent = parentArray.optJSONObject(i);
+                    if (parent != null) {
+                        String parentSha = parent.optString("sha", "");
+                        if (!parentSha.isEmpty()) parents.add(parentSha);
+                    }
+                }
+            }
+
+            return new CommitDetail(
+                sha, message, author, date, files, parents, ta, td
+            );
         } catch (JSONException e) {
             return null;
         }
@@ -646,11 +660,13 @@ public class GitHubApi {
     public static class CommitDetail {
         public final String sha, message, author, date;
         public final List<FileStat> files;
+        public final List<String> parents;
         public final int totalAdditions, totalDeletions;
         CommitDetail(String sha, String message, String author, String date,
-                     List<FileStat> files, int totalAdditions, int totalDeletions) {
+                     List<FileStat> files, List<String> parents, int totalAdditions, int totalDeletions) {
             this.sha = sha; this.message = message; this.author = author; this.date = date;
-            this.files = files; this.totalAdditions = totalAdditions; this.totalDeletions = totalDeletions;
+            this.files = files;
+            this.parents = parents == null ? new ArrayList<>() : parents; this.totalAdditions = totalAdditions; this.totalDeletions = totalDeletions;
         }
         public String sha8() { return sha == null ? "" : sha.substring(0, Math.min(8, sha.length())); }
         public String firstLine() {
@@ -1265,29 +1281,7 @@ public class GitHubApi {
         }
     }
 
-    /** Vergleicht zwei Refs oder Commits über die GitHub Compare API (g08). */
-    public static GH<String> compareBranches(String token, String owner, String repo, String base, String head) {
-        if (base == null || head == null) return GH.fail("Basis- und Kopf-Ref erforderlich");
-        try {
-            String url = API_BASE + "/repos/" + owner + "/" + repo + "/compare/"
-                    + encodeQuery(base.trim()) + "..." + encodeQuery(head.trim());
-            Request req = request(url, token).get().build();
-            try (Response r = CLIENT.newCall(req).execute()) {
-                String body = readBody(r);
-                if (!r.isSuccessful()) return GH.fail(friendlyHttp(r.code(), body));
-                JSONObject obj = new JSONObject(body);
-                String status = obj.optString("status", "unknown");
-                int ahead = obj.optInt("ahead_by", 0);
-                int behind = obj.optInt("behind_by", 0);
-                int totalCommits = obj.optInt("total_commits", 0);
-                return GH.ok(String.format(java.util.Locale.US,
-                        "Vergleich %s...%s: Status %s (ahead: %d, behind: %d, Commits: %d)",
-                        base, head, status, ahead, behind, totalCommits));
-            }
-        } catch (Exception e) {
-            return GH.fail("Compare fehlgeschlagen: " + e.getMessage());
-        }
-    }
+
 
     /** Cherry-pick oder Merge über GitHub Git Data / PR API (g08). */
     public static GH<Boolean> requestMerge(String token, String owner, String repo,

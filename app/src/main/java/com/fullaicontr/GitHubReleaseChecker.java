@@ -77,6 +77,19 @@ final class GitHubReleaseChecker {
         return result;
     }
 
+    static String formatReleaseDiagnostic(String installed, Release latest) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Installierte Version: ")
+          .append(installed == null ? "unbekannt" : installed);
+        sb.append("\\nNeuester Release: ")
+          .append(latest == null ? "nicht verfügbar" : latest.displayName());
+
+        if (latest != null && latest.url != null && !latest.url.isEmpty()) {
+            sb.append("\\nRelease-Seite: ").append(latest.url);
+        }
+        return sb.toString();
+    }
+
     static String safeReleaseUrl(String value) {
         try {
             URI uri = new URI(value);
