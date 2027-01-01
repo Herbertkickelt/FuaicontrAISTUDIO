@@ -65,7 +65,9 @@ final class RoadmapCatalog {
             "k05-snippets-tab-stops", "k24-hover-documentation",
             "k30-multicursor", "g06-desktop-editor",
             "g28-accessibility", "g29-plugin-sdk", "g30-release-update-telemetry",
-            "g08-branch-rebase-cherry-pick", "g11-streaming-pty-terminal");
+            "g08-branch-rebase-cherry-pick", "g11-streaming-pty-terminal",
+            "g18-task-queue", "g20-encrypted-device-sync", "g10-mcp-tool-gateway",
+            "g04-semantic-project-search", "g01-language-server", "g02-runtime-debugger");
     private static final Set<String> IN_PROGRESS = set();
     private static final Set<String> PARTIAL_SMALL = set();
     private RoadmapCatalog() { }

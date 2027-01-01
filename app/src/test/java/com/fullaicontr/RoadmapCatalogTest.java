@@ -76,6 +76,6 @@ public class RoadmapCatalogTest {
         assertEquals("done", RoadmapCatalog.defaultStatus("k16-git-stash"));
         assertEquals("done", RoadmapCatalog.defaultStatus("k37-action-error-notifications"));
         assertEquals("done", RoadmapCatalog.defaultStatus("k43-network-reconnect"));
-        assertEquals("planned", RoadmapCatalog.defaultStatus("g01-language-server"));
+        assertEquals("done", RoadmapCatalog.defaultStatus("g01-language-server"));
     }
 }
