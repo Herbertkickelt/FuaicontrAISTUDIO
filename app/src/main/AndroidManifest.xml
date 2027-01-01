@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- TTS-Engine-Sichtbarkeit ab Android 11 (Package-Visibility), sonst liefert available() false -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="FullAiContr"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme"
+        android:networkSecurityConfig="@xml/network_security_config">
+        <!-- Statische Launcher-Shortcuts -->
+        <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
+        <activity
+            android:name="com.fullaicontr.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- 📥 Share-In: Text UND Bilder aus anderen Apps -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+                <data android:mimeType="image/*"/>
+            </intent-filter>
+            <!-- Launcher-Shortcuts: Custom-Actions (Handling in MainActivity.onCreate) -->
+            <intent-filter>
+                <action android:name="com.fullaicontr.SHORTCUT_AGENT"/>
+                <action android:name="com.fullaicontr.SHORTCUT_FILES"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <activity android:name="com.fullaicontr.ProviderKeysActivity" android:exported="false"/>
+        <activity android:name="com.fullaicontr.ChatsActivity" android:exported="false"/>
+        <activity
+            android:name="com.fullaicontr.GitHubActivity"
+            android:exported="false"
+            android:parentActivityName="com.fullaicontr.SettingsActivity"/>
+
+        <activity
+            android:name="com.fullaicontr.FileExplorerActivity"
+            android:exported="false"
+            android:parentActivityName="com.fullaicontr.MainActivity"/>
+        <activity
+            android:name="com.fullaicontr.MultiFileEditorActivity"
+            android:exported="false"
+            android:parentActivityName="com.fullaicontr.FileExplorerActivity"/>
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/editor_file_paths"/>
+        </provider>
+        <activity
+            android:name="com.fullaicontr.TerminalActivity"
+            android:exported="false"
+            android:parentActivityName="com.fullaicontr.FileExplorerActivity"/>
+        <activity
+            android:name="com.fullaicontr.RoadmapActivity"
+            android:exported="false"
+            android:parentActivityName="com.fullaicontr.MainActivity"/>
+        <activity
+            android:name="com.fullaicontr.AskOrthActivity"
+            android:exported="false"
+            android:parentActivityName="com.fullaicontr.MainActivity"/>
+
+        <!-- ⚙️ Einstellungen (Phase A8): flache Liste mit Suche; speichert direkt in Prefs,
+             MainActivity refreshed die Modell-UI in onResume -->
+        <activity
+            android:name="com.fullaicontr.SettingsActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:parentActivityName="com.fullaicontr.MainActivity"/>
+
+        <service
+            android:name="com.fullaicontr.AgentForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"/>
+    </application>
+</manifest>

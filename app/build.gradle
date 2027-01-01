@@ -1,0 +1,67 @@
+apply plugin: 'com.android.application'
+
+// FIX #20: Version zentral in version.txt pflegen (Format: <name>|<code>), z.B. "8|8").
+// Vorher war version.txt=7 aber versionCode=3 - zwei widerspruechliche Quellen.
+def versionFile = file('../version.txt')
+def vParts = versionFile.exists() ? versionFile.text.trim().split('\\|') : ['1', '1']
+def vName = vParts.length > 0 ? vParts[0].trim() : '1'
+def vCode = vParts.length > 1 ? vParts[1].trim().toInteger() : 1
+
+android {
+    namespace 'com.fullaicontr'
+    compileSdk 34
+    defaultConfig {
+        applicationId "com.fullaicontr"
+        minSdk 26
+        targetSdk 34
+        versionCode vCode
+        versionName vName
+    }
+    def signingValues = [
+            System.getenv('FULLAICONTR_KEYSTORE_PATH'),
+            System.getenv('FULLAICONTR_KEYSTORE_PASSWORD'),
+            System.getenv('FULLAICONTR_KEY_ALIAS'),
+            System.getenv('FULLAICONTR_KEY_PASSWORD')
+    ]
+    def hasAnySigningValue = signingValues.any { it != null && !it.trim().isEmpty() }
+    def hasCompleteSigningValues = signingValues.every { it != null && !it.trim().isEmpty() }
+    if (hasAnySigningValue && !hasCompleteSigningValues) {
+        throw new GradleException('Release signing requires all FULLAICONTR_KEYSTORE_PATH, '
+                + 'FULLAICONTR_KEYSTORE_PASSWORD, FULLAICONTR_KEY_ALIAS and FULLAICONTR_KEY_PASSWORD values.')
+    }
+    if (hasCompleteSigningValues) {
+        signingConfigs {
+            release {
+                storeFile file(System.getenv('FULLAICONTR_KEYSTORE_PATH'))
+                storePassword System.getenv('FULLAICONTR_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('FULLAICONTR_KEY_ALIAS')
+                keyPassword System.getenv('FULLAICONTR_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug { minifyEnabled false }
+        release {
+            minifyEnabled false
+            // CI stays unsigned unless an authorized signing key is supplied via environment.
+            if (hasCompleteSigningValues) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    implementation 'com.google.android.material:material:1.11.0'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.security:security-crypto:1.1.0-alpha06'
+
+    // #16 Unit-Tests (JVM): JUnit 4 + echte org.json-Implementierung, weil die Android-Stubs
+    // (android.jar) im Unit-Test sonst "Stub!"-Exceptions werfen.
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}

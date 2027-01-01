@@ -1,0 +1,2 @@
+rootProject.name = "fullaicontr"
+include ':app'
