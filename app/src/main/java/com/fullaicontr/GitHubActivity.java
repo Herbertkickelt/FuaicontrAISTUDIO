@@ -1325,7 +1325,7 @@ public class GitHubActivity extends AppCompatActivity {
                 .setView(input)
                 .setNegativeButton("Abbrechen", null)
                 .setPositiveButton("Vergleichen", (d, w) -> {
-                    String[] refs = input.getText().toString().split("\.\.\.", -1);
+                    String[] refs = input.getText().toString().split("\\\.\\\.\\\.", -1);
                     if (refs.length != 2) { toast("Format: base...head"); return; }
                     String base = refs[0].trim();
                     String head = refs[1].trim();
