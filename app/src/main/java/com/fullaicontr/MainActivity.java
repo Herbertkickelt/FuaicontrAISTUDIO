@@ -38,6 +38,7 @@ public class MainActivity extends AppCompatActivity {
     private EditText inputText;
     private ImageButton sendButton, stopButton, copyButton, attachButton;
     private Spinner filterSpinner, modelSpinner, personalitySpinner;
+    private EditText modelSearchInput;
     private RecyclerView chatRecycler;
     private ChatAdapter chatAdapter;
     private String currentProvider = "OpenRouter";
@@ -242,6 +243,7 @@ public class MainActivity extends AppCompatActivity {
         }
         filterSpinner = findViewById(R.id.filterSpinner);
         modelSpinner = findViewById(R.id.modelSpinner);
+        modelSearchInput = findViewById(R.id.modelSearchInput);
         personalitySpinner = findViewById(R.id.personalitySpinner);
         filterSpinner.setContentDescription("Modellliste nach Filterkategorie auswählen");
         modelSpinner.setContentDescription("Modell und Anbieter auswählen");
@@ -353,6 +355,17 @@ public class MainActivity extends AppCompatActivity {
                 if (pos >= 0 && pos < currentModels.size()) applyModel(currentModels.get(pos));
             }
             @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+
+        // Live-Modellsuche: aktualisiert die Dropdown-Liste bei jeder Eingabe.
+        modelSearchInput.setContentDescription(
+                "Modelle suchen: Name, Anbieter, Modell-ID, Kategorie oder Beschreibung");
+        modelSearchInput.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                refreshModels(currentFilter());
+            }
+            @Override public void afterTextChanged(android.text.Editable s) { }
         });
 
         loadPersonalities();
@@ -674,17 +687,27 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void refreshModels(String filterType) {
+        // Bisherige Auswahl merken, damit ein Refresh nicht unnötig das Modell wechselt.
+        String previousProvider = currentEntry == null ? null : currentEntry.provider;
+        String previousName = currentEntry == null ? null : currentEntry.name;
+        String previousModelId = currentEntry == null ? null : currentEntry.modelId;
+
         currentModels = new ArrayList<>(ModelCatalog.getByFilterType(filterType));
+
         for (CustomProvider cp : prefs.getCustomProviders()) {
             boolean keyless = "local".equals(cp.type);
-            currentModels.add(new ModelCatalog.ModelEntry(cp.name, cp.name, cp.model, "Custom", filterType, "Eigener Provider", !keyless, keyless, cp.baseUrl));
+            currentModels.add(new ModelCatalog.ModelEntry(
+                    cp.name, cp.name, cp.model, "Custom", filterType,
+                    "Eigener Provider", !keyless, keyless, cp.baseUrl));
         }
-        // Modell-Filter (An/Aus in den Einstellungen, AND-Logik): z. B. Filterlos+Anonym -> nur der
-        // anonyme HF-Space. Alle Schalter aus -> alle Modelle.
+
+        // Bestehende fünf Einstellungsfilter mit unveränderter AND-Logik.
         currentModels = ModelFilter.apply(currentModels, prefs);
-        // ✅ Nur positiv getestete: Provider mit bestandenem 🧪-Test (Ergebnisse in Prefs)
+
+        // Nur positiv getestete Provider berücksichtigen, falls aktiviert.
         if (prefs.isShowOnlyTested()) {
-            java.util.Map<String, Boolean> okMap = ProviderTester.parseOkMap(prefs.getTestResults());
+            java.util.Map<String, Boolean> okMap =
+                    ProviderTester.parseOkMap(prefs.getTestResults());
             if (!okMap.isEmpty()) {
                 List<ModelCatalog.ModelEntry> tested = new ArrayList<>();
                 for (ModelCatalog.ModelEntry e : currentModels) {
@@ -694,9 +717,14 @@ public class MainActivity extends AppCompatActivity {
                 currentModels = tested;
             }
         }
+
+        // Freitextsuche zuletzt anwenden, damit sie alle anderen Filter ergänzt.
+        String search = modelSearchInput == null
+                ? "" : modelSearchInput.getText().toString();
+        currentModels = ModelFilter.search(currentModels, search);
+
         List<String> modelNames = new ArrayList<>();
         for (ModelCatalog.ModelEntry e : currentModels) {
-            // FIX: Kategorie-Icon + Kontext/Preis-Hinweis im Dropdown, damit man weiss was man waehlt
             String icon;
             switch (e.category) {
                 case "Uncensored": icon = "🔞"; break;
@@ -706,19 +734,45 @@ public class MainActivity extends AppCompatActivity {
                 case "Custom":     icon = "⚙️"; break;
                 default:            icon = "🤖"; break;
             }
+
             StringBuilder label = new StringBuilder(icon).append(' ').append(e.name);
             label.append("  [").append(e.provider).append(']');
             if (e.free) label.append(" 🆓");
             modelNames.add(label.toString());
         }
-        if (modelNames.isEmpty()) modelNames.add(prefs.isShowOnlyTested()
-                ? "— Keine positiv getesteten Modelle: 🧪 Provider-Test ausführen —"
-                : ModelFilter.EMPTY_HINT);   // leerer Filter: klarer Hinweis statt leerem Dropdown
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, modelNames);
+
+        if (modelNames.isEmpty()) {
+            if (prefs.isShowOnlyTested()) {
+                modelNames.add("— Keine passenden getesteten Modelle gefunden —");
+            } else if (search != null && !search.trim().isEmpty()) {
+                modelNames.add("— Keine Treffer für: " + search.trim() + " —");
+            } else {
+                modelNames.add(ModelFilter.EMPTY_HINT);
+            }
+        }
+
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_dropdown_item, modelNames);
         modelSpinner.setAdapter(adapter);
+
         if (!currentModels.isEmpty()) {
-            modelSpinner.setSelection(0);
-            applyModel(currentModels.get(0));
+            int selectedIndex = 0;
+
+            // Auswahl anhand Provider + Modell-ID + Name wiederherstellen.
+            if (previousProvider != null) {
+                for (int i = 0; i < currentModels.size(); i++) {
+                    ModelCatalog.ModelEntry e = currentModels.get(i);
+                    if (previousProvider.equals(e.provider)
+                            && previousName.equals(e.name)
+                            && previousModelId.equals(e.modelId)) {
+                        selectedIndex = i;
+                        break;
+                    }
+                }
+            }
+
+            modelSpinner.setSelection(selectedIndex);
+            applyModel(currentModels.get(selectedIndex));
         }
     }
 

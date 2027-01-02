@@ -47,6 +47,57 @@ public final class ModelFilter {
                 prefs.getModelFilterFilterless(), prefs.getModelFilterUncensored());
     }
 
+    /**
+     * Freitextsuche über Name, Anbieter, Modell-ID, Kategorie und Beschreibung.
+     * Mehrere Suchbegriffe werden mit AND verknüpft.
+     * Beispiel: "qwen coding" verlangt beide Begriffe in den Modelldaten.
+     */
+    public static List<ModelCatalog.ModelEntry> search(
+            List<ModelCatalog.ModelEntry> all, String query) {
+        if (all == null) return new ArrayList<>();
+
+        String normalized = query == null
+                ? "" : query.trim().toLowerCase(Locale.ROOT);
+
+        if (normalized.isEmpty()) return all;
+
+        String[] tokens = normalized.split("\\s+");
+        List<ModelCatalog.ModelEntry> out = new ArrayList<>();
+
+        for (ModelCatalog.ModelEntry e : all) {
+            if (e == null) continue;
+
+            StringBuilder searchable = new StringBuilder();
+            appendSearchField(searchable, e.name);
+            appendSearchField(searchable, e.provider);
+            appendSearchField(searchable, e.modelId);
+            appendSearchField(searchable, e.category);
+            appendSearchField(searchable, e.filterType);
+            appendSearchField(searchable, e.description);
+            appendSearchField(searchable, e.apiBase);
+
+            String haystack = searchable.toString().toLowerCase(Locale.ROOT);
+            boolean matches = true;
+
+            for (String token : tokens) {
+                if (!token.isEmpty() && !haystack.contains(token)) {
+                    matches = false;
+                    break;
+                }
+            }
+
+            if (matches) out.add(e);
+        }
+
+        return out;
+    }
+
+    private static void appendSearchField(StringBuilder target, String value) {
+        if (value != null && !value.isEmpty()) {
+            target.append(' ').append(value);
+        }
+    }
+
     /** Platzhalter-Label für das Dropdown, wenn der Filter nichts übrig lässt. */
     public static final String EMPTY_HINT = "— Keine Modelle: Filter in ⚙️ Einstellungen anpassen —";
 }
