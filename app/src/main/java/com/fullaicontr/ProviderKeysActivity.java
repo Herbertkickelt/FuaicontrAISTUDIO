@@ -52,6 +52,13 @@ public class ProviderKeysActivity extends AppCompatActivity {
         localDiscovery.setOnClickListener(v -> discoverLocalModels());
         rows.addView(localDiscovery);
 
+        Button hfModelCenter = new Button(this);
+        hfModelCenter.setText("🔎 Hugging Face: GGUF-Modelle suchen & herunterladen");
+        hfModelCenter.setContentDescription("Hugging Face GGUF-Modelle suchen und herunterladen");
+        hfModelCenter.setOnClickListener(v -> startActivity(
+                new android.content.Intent(this, HuggingFaceModelCenterActivity.class)));
+        rows.addView(hfModelCenter);
+
         Button startLocalModel = new Button(this);
         startLocalModel.setText("▶ GGUF-Modell starten (llama.cpp / Termux)");
         startLocalModel.setContentDescription("Lokales GGUF-Modell auf diesem Gerät starten");

@@ -46,6 +46,7 @@
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
         </activity>
+        <activity android:name="com.fullaicontr.HuggingFaceModelCenterActivity" android:exported="false" android:parentActivityName="com.fullaicontr.ProviderKeysActivity"/>
         <activity android:name="com.fullaicontr.ProviderKeysActivity" android:exported="false"/>
         <activity android:name="com.fullaicontr.ChatsActivity" android:exported="false"/>
         <activity
